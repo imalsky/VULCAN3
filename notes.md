@@ -765,6 +765,8 @@ C21 (geometry) and C22 (tangent); C23 is in "Stage repair and element budget".
   1/y_star, 0)`.
 - The JWST tool's tabulated W39b state is refused by `audit_adjoint_scope`
   (atomic N at layer 93 in the clamped top); the forward path is the route.
+- A condensing photo-on column after the pin (K2-18b): 1.3-4.9% from re-converged runs on four rate directions, 17% on
+  a fifth ("Earth and K2-18b").
 
 ## Forward mode
 
@@ -955,6 +957,20 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   are not results and are quoted nowhere outside this section; the config header and `tests/science_sources.yaml`
   say so. Not done: correct-isomer NASA-9 fits (no published fit; an enthalpy shift keeps the wrong Cp and S), added
   CH3SCH2 sinks or O3 chemistry (no sourced rates). Telling the network's author is the maintainer's call.
+- K2-18b reaction-rate adjoint [M, laptop CPU, `9f75015`, `scratch/k2_adjoint/`]: the column certifies in 1876 steps
+  (t 9.70e9 s, longdy 0.0198, 50 s); no boundary fluxes, so its DMS is photochemical. Loss ln VMR at layer 69 (9.5e-4
+  bar), with `make_body_terms` (fix_species regime) and `make_photo_recompute_k`. `audit_adjoint_scope` passes for DMS,
+  CH4, CO2 and NH3 (worst defect 0.10, O2 at layer 105, ymix 1e-14; DMS footprint 4.1e-3); `null_quality` 1.6e-2,
+  above its 1e-3 warning (the pins open the column). One solve per species: 69-231 s, 500-600 matvecs. Against central
+  re-converged runs (rows x1.1 and /1.1 from the start, so the water reservoir moves too), DMS: `H2 + CH3SCH2 ->
+  CH3SCH3 + H` 2.1%, `CH3SCH2 + M -> H2CS + CH3 + M` 2.1%, `CH3SCH3 + H -> CH3 + CH3SH` 1.3%, the `H + CH4` pair 4.9%
+  (its two runs differ, 0.67 and 0.57), the row `H + CH4 -> CH3 + H2` alone 17% (its runs agree to 1e-4, so the error
+  is the adjoint's; the held reservoir is the likely cause [I]); signs 5 of 5. Pair sums (rate at fixed K_eq): CH4 at
+  most 0.007, NH3 0.002, CO2 0.12, so these three are set by the deep thermochemistry and the elements [I]; DMS
+  `CH3SCH3 + H <-> H2 + CH3SCH2` +0.96, `H + CH4` +0.59, `CH3SCH2 + M` -0.34. Enthalpy of formation (d ln VMR /
+  d(dH/RT), summed over the species' reverse rows): on DMS, CH3SCH3 -0.98, CH3SCH2 +0.49, H2CS +0.48, CH3SO 0.00; on
+  CH4, CO2 and NH3 all 0.00. So 1 kJ/mol on the CH3SCH2 file moves DMS by 24% at 280 K, and the wrong-isomer enthalpy
+  above lies far outside that linear range [I].
 
 ## Design records
 
