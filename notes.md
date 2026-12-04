@@ -968,20 +968,21 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   d(dH/RT), summed over the species' reverse rows): on DMS, CH3SCH3 -0.98, CH3SCH2 +0.49, H2CS +0.48, CH3SO 0.00; on
   CH4, CO2 and NH3 all 0.00. So 1 kJ/mol on the CH3SCH2 file moves DMS by 24% at 280 K, and the wrong-isomer enthalpy
   above lies far outside that linear range [I].
-- Water-world K2-18b and the DMS flux [M, code `9f75015`, Tsai 2024 network, `scratch/k2_hycean/`]: Wogan et al.
-  (2024) model 2 (column, star, C-N boundary) with the sulfur boundary of Tsai et al. (2024) Table A3; the DMS, CH3SH,
-  CS2 and COS fluxes scale together. S8 must condense (`condense_sp`, `fix_species`), or it builds up 1e8 times
-  supersaturated (that run's output not kept). 1x certifies [daw CPU]: 69,570 steps, t 5.37e13 s, longdy 0.100; surface DMS 1.0e-9 (Tsai: 1-30 ppb
-  at the modern flux), CH4 5.5e-3. 10x, 20x and 30x end at the 150,000-step cap (t 1.6e9 to 1.05e10 s), the DMS column
-  still growing at 40-69% of its flux: past `stop_conden_time` (5e8 s) the step holds near 1e4 s, and CH4 builds up
-  over about 1e13 s [E]. Upstream on the same inputs (plain copies of the pinned clones, this network and data, 10x)
-  holds the same step: model time per 1,000 steps past the stop is 1.28e7 s in VULCAN 2, 1.23e7 in upstream VULCAN 3,
-  1.23e7 in vulcan3 and 1.15e7 in vulcan3 with both C29 rules off (3,050 to 19,000 steps each); S4 and S8 set longdy
-  in all four. So the stall comes with the set-up, not the port. C29 costs only the start: the codes agree at step 50
-  (t 318 s, dt 62.6 s), then vulcan3 rejects 389 trials for a populated gas going negative in 600 steps (upstream
-  VULCAN 3 none; both upstream codes zero values down to `nega_cut`, -1 cm^-3 here, and reject only below it, VULCAN 2
-  `op.py:2456`, `:2500`; VULCAN 2 prints no count) and passes the stop between steps 8,000 and 8,500, against 950 (upstream VULCAN 3) and 2,050 (VULCAN 2). With
-  both rules off it reaches 1.2e7 s by step 500 (upstream 5-7e6); either rule alone does not.
+- Water-world K2-18b and the DMS flux [M, code `9f75015`, Tsai 2024 network, `scratch/k2_hycean/`]: Wogan et al. (2024)
+  model 2 (column, star, C-N boundary) with the sulfur boundary of Tsai et al. (2024) Table A3; the DMS, CH3SH, CS2 and
+  COS fluxes scale together. S8 must condense (`condense_sp`, `fix_species`), or it builds up 1e8 times supersaturated
+  (that run's output not kept). 1x certifies [daw CPU]: 69,570 steps, t 5.37e13 s, longdy 0.100; surface DMS 1.0e-9
+  (Tsai: 1-30 ppb at the modern flux), CH4 5.5e-3. 10x, 20x and 30x end at the 150,000-step cap (t 1.6e9 to 1.05e10 s),
+  the DMS column still growing at 40-69% of its flux: past `stop_conden_time` (5e8 s) the step holds near 1e4 s, and CH4
+  builds up over about 1e13 s [E]. Upstream on the same inputs (plain copies of the pinned clones, this network and
+  data, 10x) holds the same step: model time per 1,000 steps past the stop is 1.28e7 s in VULCAN 2, 1.23e7 in upstream
+  VULCAN 3, 1.23e7 in vulcan3 and 1.15e7 in vulcan3 with both C29 rules off (3,050 to 19,000 steps each); S4 and S8 set
+  longdy in all four. So the stall comes with the set-up, not the port. C29 costs only the start: the codes agree at
+  step 50 (t 318 s, dt 62.6 s), then vulcan3 rejects 389 trials for a populated gas going negative in 600 steps
+  (upstream VULCAN 3 none; both upstream codes zero values down to `nega_cut`, -1 cm^-3 here, and reject only below it,
+  VULCAN 2 `op.py:2456`, `:2500`; VULCAN 2 prints no count) and passes the stop between steps 8,000 and 8,500, against
+  950 (upstream VULCAN 3) and 2,050 (VULCAN 2). With both rules off it reaches 1.2e7 s by step 500 (upstream 5-7e6);
+  either rule alone does not.
 
 ## Design records
 
