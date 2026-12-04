@@ -891,13 +891,14 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   Sources for CH3SCH2: the RMG-database `SulfurLibrary` entry `CH3SCH2j` (CBS-QB3: Hf298 33.53 kcal/mol, S298 71.55
   cal/mol/K, Cp at 300-1500 K; no licence found on that repository); 32.7 +- 1.4 kcal/mol measured (Jefferson,
   Nicovich & Wine, NASA NTRS 19980015258); 137.9 +- 1.4 kJ/mol from ATcT [unverified: the page refuses automated
-  reads]. A NASA-9 fit of the library table (`scratch/k2_thermo/make_nasa9.py`; the same fit of the library's
-  ethylthiyl table returns Burcat's file within 0.7 kcal/mol in Hf298 and 0.7 cal/mol/K in Cp) lies 9.5 to 8.8
-  kcal/mol above the vendored file in G at 200-400 K [M]. With it `CH3SCH2 + M -> H2CS + CH3 + M` is endothermic by
-  121.3 kJ/mol, below its barrier (164.0 with the vendored file), and the C-H bond of DMS is 94.1 kcal/mol (83.9;
-  measured 93.7 +- 1.4, same report). Not applied. With it `K2-18b` certifies in 1956 steps: DMS 4.7e-11 -> 3.0e-9
-  at 1.7e-5 bar, 7.4e-11 -> 4.8e-10 at 9.5e-4 bar, 2.5e-11 -> 9.7e-13 at 1.6 bar; CH3SCH2 down by up to 11.6 dex. The
-  water-world 1x column (below) certifies in 69,780 steps with DMS within 0.010 dex [M, laptop CPU, code `9f75015`].
+  reads]. A NASA-9 fit of the library table (`scratch/k2_thermo/make_nasa9.py`; the library's ethylthiyl table,
+  fitted the same way, differs from Burcat's file by 0.7 kcal/mol in Hf298 and at most 0.7 cal/mol/K in Cp, the two
+  sources' difference included) lies 9.5 to 8.8 kcal/mol above the vendored file in G at 200-400 K [M]. With it
+  `CH3SCH2 + M -> H2CS + CH3 + M` is endothermic by 121.3 kJ/mol, below the row's E_inf of 138.0 (164.0 with the
+  vendored file), and the C-H bond of DMS is 94.1 kcal/mol (83.9; measured 93.7 +- 1.4, same report). Not applied.
+  With it `K2-18b` certifies in 1956 steps: DMS 4.7e-11 -> 3.0e-9 at 1.7e-5 bar, 7.4e-11 -> 4.8e-10 at 9.5e-4 bar,
+  2.5e-11 -> 9.7e-13 at 1.6 bar; CH3SCH2 down by up to 11.6 dex. The water-world 1x column (below) certifies in
+  69,780 steps with DMS within 0.010 dex; 10x is not run [M, laptop CPU, code `9f75015`].
   `thermo/NASA9/CH3SO.txt` is the HOCH2S isomer too (Hf298 -33.85 kJ/mol; methylsulfinyl is -69.9, Resende & Ornellas
   2002), as in the pinned clones; it feeds the reverses of CH3SO's three formation rows, and CH3SO holds 6e-12 of the
   sulfur on the shipped column [M, daw, `f3e82fd`]. The network keeps O3 only in `CH3SO + O3 -> CH3S + O2 + O2`, and
@@ -996,9 +997,11 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   either rule alone does not.
   Cause at 10x [M, laptop CPU, per-trial trace]: past the stop S4 at layers 19-23 sets the step error in 2,953 of
   3,635 trials (median dt 1.1e4 s, error 0.040, 99% accepted); at 1x it is DMS at layer 17 and C6H6 at layers 58-59,
-  dt near 1e9 s. The sulfur at 4-10 mbar swings between S and S2, with S3 and S4 following (whole-column-pin run at
-  t 1.36e9 s: S2 1.0 dex, S4 2.1 dex, period near 9e5 s, about 110 steps): the controller resolves an oscillation of
-  the model, and refreshing photolysis every step leaves the step at 9.5e3 s. Whether it decays is not known. The pin
+  dt near 1e9 s. The sulfur there swings between S and S2, with S3 and S4 following: over the last 500 steps (t
+  5.7e8 s) at layers 20-23 (8-16 mbar) S2 spans 0.56 dex and S4 1.1 dex, S in antiphase, the sign of the step change
+  flips on 5% of steps, period near 5.6e5 s or 40 steps (`scratch/k2_hycean/ring_wave.py`). The controller resolves
+  an oscillation of the model, and refreshing photolysis every step leaves the step at 9.5e3 s. Whether it decays is
+  not known: in the whole-column-pin run at t 1.36e9 s it sits at layers 22-27 with S4 spanning 2.1 dex. The pin
   (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10 against
   3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`: they keep
   their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
@@ -1308,7 +1311,7 @@ packaged default's load) and is never refused.
 
 ## Do not retry
 
-- Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step; `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470) [M].
+- Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470) [M].
 - Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M].
 - Removing `retry_exhausted` from `_decide_step`: primals stay bitwise, but `run_jvp` on HD189 photo on moves (tangent_longdy 0.00184703606 in the 9th digit, |change in dy|/y at most 9.5e-12 above ymix 1e-14) [M]; any change to the step's program can do this to a tangent.
 - A host callback to raise `DtMinFrozenError` under an outer jit: the program never enters JAX's persistent cache [M, CPU, jit(eval_batch) at 1 lane: compile 80-83 s on every process, no file; without it 147 s writing 1.39 GB, then a hit in 31 s].
