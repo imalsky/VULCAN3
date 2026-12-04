@@ -826,10 +826,6 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   clone's network, atm file and four NASA-9 files. `atom_loss[H] = 2.98e3` is not
   a leak (`use_fix_sp_bot` pins H2O). At `7856663` (laptop CPU, `.inf`, current `nega_cut`
   and `dt_min`) it certifies at 11405 steps, longdy 0.09999, t 1.42e11 s [M].
-- K2-18b (nz 130, ni 93, condensation on): hybrid 31002 steps at longdy 25.8,
-  central 30001 at 0.459, upstream 1.00 at 3000; the clock froze at 6.18e4 s
-  from step 3001. Its `remove_list` resolved by position to `NH3 + CH` and `SH +
-  NO2`, and it omitted `batch_max_retries`.
 - The external user's YAMLs on main [M] (`caf7c29`, laptop CPU): neither loads as sent (11-12 removed keys), and
   both pin old defaults: `nega_cut: -1` (it rejects steps since C29) and `fastchem_newton_max_iter: 50` (the K2-18b
   seed fails at 7 of 130 layers; 450 passes). With the keys removed and `element_budget_tol: .inf`: Earth ends at the
@@ -861,7 +857,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   (185-270 nm) and Clark & Simpson 1965 (162-249 nm); in their overlap they agree within 32% from 200 nm up and
   differ by a factor 4 at 190 nm [M]. With a file built from the two in the layout of `CH3SCH3_cross.csv` (quantum
   yield 1 and no ionisation: assumptions, upstream's file is unseen) the user's full 101-species network sets up
-  [M]. Then check `remove_list` by equation (C14), hash-pin inputs, run to end_case 1.
+  [M]. Then check `remove_list` by equation (C14; as sent it resolved by position to `NH3 + CH` and `SH + NO2`),
+  hash-pin inputs, run to end_case 1.
 - K2-18b stall, cause [M, daw CPU, the user's network with those `C2H5SH` files, `scratch/k2_stall/`]: the step held at
   6.42 s because liquid water three layers below the cloud base (layers 37-39) trialled negative past `nega_cut`, and
   each such step was rejected. The trial equals Ros2 on the condensate's linear transport alone to 7 digits (eddy
@@ -971,6 +968,19 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   d(dH/RT), summed over the species' reverse rows): on DMS, CH3SCH3 -0.98, CH3SCH2 +0.49, H2CS +0.48, CH3SO 0.00; on
   CH4, CO2 and NH3 all 0.00. So 1 kJ/mol on the CH3SCH2 file moves DMS by 24% at 280 K, and the wrong-isomer enthalpy
   above lies far outside that linear range [I].
+- Water-world K2-18b and the DMS flux [M, code `9f75015`, Tsai 2024 network, `scratch/k2_hycean/`]: Wogan et al.
+  (2024) model 2 (column, star, C-N boundary) with the sulfur boundary of Tsai et al. (2024) Table A3; the DMS, CH3SH,
+  CS2 and COS fluxes scale together. S8 must condense (`condense_sp`, `fix_species`), or it builds up 1e8 times
+  supersaturated. 1x certifies [daw CPU]: 69,570 steps, t 5.37e13 s, longdy 0.100; surface DMS 1.0e-9 (Tsai: 1-30 ppb
+  at the modern flux), CH4 5.5e-3. 10x, 20x and 30x end at the 150,000-step cap (t 1.6e9 to 1.05e10 s), the DMS column
+  still growing at 40-69% of its flux: past `stop_conden_time` (5e8 s) the step holds near 1e4 s, and CH4 builds up
+  over about 1e13 s [E]. Upstream on the same inputs (plain copies of the pinned clones, this network and data, 10x)
+  holds the same step: model time per 1,000 steps past the stop is 1.28e7 s in VULCAN 2, 1.23e7 in upstream VULCAN 3,
+  1.23e7 in vulcan3 and 1.15e7 in vulcan3 with both C29 rules off (3,050 to 19,000 steps each); S4 and S8 set longdy
+  in all four. So the stall comes with the set-up, not the port. C29 costs only the start: the codes agree at step 50
+  (t 318 s, dt 62.6 s), then vulcan3 rejects 389 trials for a populated gas going negative in 600 steps (upstream
+  none) and passes the stop between steps 8,000 and 8,500, against 950 (upstream VULCAN 3) and 2,050 (VULCAN 2). With
+  both rules off it reaches 1.2e7 s by step 500 (upstream 5-7e6); either rule alone does not.
 
 ## Design records
 
@@ -1273,6 +1283,7 @@ packaged default's load) and is never refused.
 
 ## Do not retry
 
+- Water-world K2-18b at high DMS flux: a restart from a saved column (the table start skips the cold trap, H2O 9e-3 aloft, and dt stalls) or a CH4-seeded start (stalls near 3e7 s at the top) [M].
 - Removing `retry_exhausted` from `_decide_step`: primals stay bitwise, but `run_jvp` on HD189 photo on moves (tangent_longdy 0.00184703606 in the 9th digit, |change in dy|/y at most 9.5e-12 above ymix 1e-14) [M]; any change to the step's program can do this to a tangent.
 - A host callback to raise `DtMinFrozenError` under an outer jit: the program never enters JAX's persistent cache [M, CPU, jit(eval_batch) at 1 lane: compile 80-83 s on every process, no file; without it 147 s writing 1.39 GB, then a hit in 31 s].
 - A looser absolute `nega_cut` for a condensate's cloud-edge undershoot: at -1e6 K2-18b still stalls at dt 17.7 s, at -1e8 it rejects 2,042 steps [M]; the undershoot grows as dt^3.
