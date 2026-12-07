@@ -890,8 +890,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   `new_nasa9.TXT` (97.6 kJ/mol) [M, read], and the Burcat table has no CH3SCH2 entry, so every reverse rate through
   CH3SCH2 (its decomposition and the H-abstraction rows that make DMS from it) rested on the wrong isomer. Sources
   for CH3SCH2: the RMG-database `SulfurLibrary` entry `CH3SCH2j` (structure CH3-S-CH2 [M, read]; CBS-QB3: Hf298 33.53
-  kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K, as at revision `2cb99fa`; no licence file on that repository,
-  numbers only are taken); 32.7
+  kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K, file last changed at revision `6521cc6`; no licence file on
+  that repository, numbers only are taken); 32.7
   +- 1.4 kcal/mol measured (Jefferson, Nicovich & Wine, NASA NTRS 19980015258); 137.9 +- 1.4 kJ/mol from ATcT
   [unverified: the page refuses automated reads]. The file is a NASA-9 fit of the library table
   (`tools/ch3sch2_thermo/make_nasa9_file.py`: largest Cp residual 0.145 cal/mol/K; the library's ethylthiyl table,
@@ -1010,13 +1010,30 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   VULCAN 2 `op.py:2456`, `:2500`; VULCAN 2 prints no count) and passes the stop between steps 8,000 and 8,500, against
   950 (upstream VULCAN 3) and 2,050 (VULCAN 2). With both rules off it reaches 1.2e7 s by step 500 (upstream 5-7e6);
   either rule alone does not.
-  Cause at 10x [M, laptop CPU, per-trial trace]: past the stop S4 at layers 19-23 sets the step error in 2,953 of
-  3,635 trials (median dt 1.1e4 s, error 0.040, 99% accepted); at 1x it is DMS at layer 17 and C6H6 at layers 58-59,
-  dt near 1e9 s. The sulfur there swings between S and S2, with S3 and S4 following: over the last 500 steps (t
-  5.7e8 s) at layers 20-23 (8-16 mbar) S2 spans 0.56 dex and S4 1.1 dex, S in antiphase, the sign of the step change
-  flips on 5% of steps, period near 5.6e5 s or 40 steps (`scratch/k2_hycean/ring_wave.py`). The controller resolves
-  an oscillation of the model, and refreshing photolysis every step leaves the step at 9.5e3 s. Whether it decays is
-  not known: in the whole-column-pin run at t 1.36e9 s it sits at layers 22-27 with S4 spanning 2.1 dex. The pin
+  Cause at 10x [M, laptop CPU, per-trial trace, before C36]: past the stop S4 at layers 19-23 sets the step error in
+  2,953 of 3,635 trials (median dt 1.1e4 s, error 0.040, 99% accepted); at 1x it is DMS at layer 17 and C6H6 at
+  layers 58-59, dt near 1e9 s. The sulfur there swings between S and S2, with S3 and S4 following. On the C36 file,
+  at step 12,000 (t 5.66e8 s, median dt 1.06e4 s) and layer 20 (16 mbar), S2 spans 0.58 dex over the ring and S4
+  1.13 dex, S in antiphase, period near 5.9e5 s or 43 steps (`scratch/k2_hycean/ring_wave.py`). It is an oscillation
+  of the chemistry, which the controller resolves: with every photolysis rate frozen from the stop it stays (S4 1.26
+  dex, period 5.9e5 s, dt 1.10e4 s), and photolysis every step leaves the step at 9.5e3 s. In the whole-column-pin
+  run at t 1.36e9 s it sits at layers 22-27 with S4 spanning 2.1 dex.
+  Sulfur-chain rates at 10x [M, laptop CPU, C36 file, scratch copies of the network in `scratch/k2_s3photo/`,
+  12,000 steps unless stated; photochem is its `zahnle_earth.yaml`, after Zahnle et al. 2016]. At 215 K the network's
+  low-pressure rate constant of S2 + S2 + M -> S4 is 8,200 times that of S + S2 + M -> S3 (the Du et al. 2011 row);
+  in photochem the ratio is 0.9, and photochem photolyses S3. (a) `S3 -> S2 + S` added with photochem's `S3.h5`
+  table (350-475 nm, peak 5.87e-17 cm^2; Billmers & Smith 1991 by the Mainz atlas [I]): J 0.034 s^-1 at 16 mbar at
+  step 300, against 0.028 s^-1 for S + S3 there (8e-11 [S], baseline ring mean); t 7.9e8 s, dt 1.24e4 s, the wave
+  moves to layers 22-25. (b) (a) with S2 + S2 + M at photochem's 9.0e-26 T^-2: t 4.3e9 s, dt 2.4e4 s, wave at layers
+  24-27. (c) `S + S4 -> S2 + S3` with no barrier alone (the row's tag reads `withEa0moreStable`): the wave goes, and
+  the run certifies falsely at step 17,497 (t 1.94e10 s; CH4 column growing at 105% of its flux, DMS at 55%), SO2
+  at layer 65 setting the error in 3,605 of 5,177 trials past 1e10 s, dt 1.4e5 s. (d) S + S2 + M at photochem's
+  9.9e-26 T^-2 alone: the wave goes, t 1.78e10 s, dt 3.8e5 s, DMS column still growing at 52% of its flux. (e)
+  photochem's whole allotrope set (both photolysis rows with S4 split evenly, S + S2 + M, S2 + S2 + M, S4 + S4 + M,
+  S + S3, S3 + O, S4 + O; no HS4 chemistry): no wave, t 1.78e12 s and dt 1.1e8 s at step 12,000, 100 times (d);
+  40,000 steps reach t 5.03e12 s, the DMS column grows at 2.7e-7 of its flux (surface DMS 7.2e-9) and CH4 at 181%
+  of its flux, longdy 0.64 at the cap. Not run on (e): to the certificate, 1x, 20x, 30x. The shipped network is unchanged: adopting (e) is a science decision
+  (`todo.md`). The pin
   (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10 against
   3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`: they keep
   their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
@@ -1326,7 +1343,7 @@ packaged default's load) and is never refused.
 
 ## Do not retry
 
-- Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470) [M].
+- Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].
 - Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M].
 - Removing `retry_exhausted` from `_decide_step`: primals stay bitwise, but `run_jvp` on HD189 photo on moves (tangent_longdy 0.00184703606 in the 9th digit, |change in dy|/y at most 9.5e-12 above ymix 1e-14) [M]; any change to the step's program can do this to a tangent.
 - A host callback to raise `DtMinFrozenError` under an outer jit: the program never enters JAX's persistent cache [M, CPU, jit(eval_batch) at 1 lane: compile 80-83 s on every process, no file; without it 147 s writing 1.39 GB, then a hit in 31 s].
