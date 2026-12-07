@@ -196,7 +196,15 @@ Transport
 - `use_vm_mol` drift: interface-centred, shape (nz-1, ni), refreshed in-loop, as upstream's VULCAN 3 branch ("Molecular
   diffusion and the hybrid scheme"). VULCAN 2 builds it once at cell centres, shape (nz, ni), with the top temperature
   difference wrapped by `np.roll` (`build_atm.py:737-744`). It reaches HD189_vulcan3 and K2-18b; the saved `vm` is one
-  row shorter.
+  row shorter. Size on K2-18b [M, daw CPU, one run per code on vulcan3's input files, `output/timing_k2_2026-12-07/`
+  there]: VULCAN 2's top cell takes T[0] - T[-1] = +1563 K where the difference is -6 K, and its top interface is
+  seen with `vm[nz-2]` from below and `vm[nz-1]` from above (He -1.26 against -98 cm/s, H +7.6 against +64), so the
+  top rows create H and destroy He: He misses the upwind zero-flux balance by 1.99 in ln at that interface, top-layer
+  H is 0.79 against 0.093, mu is off by 39%, and the run certifies at 7866 steps and t 2.3e8 s. vulcan3 and vm_branch
+  (pure upwind) agree in the top-interface `vm` to 3e-4 and in He to 4 digits, meet that balance to 6e-3 at the top
+  and 3.1e-2 at the cloud base, and certify at 1956 and 1966 steps (t 7.16e9 and 6.66e9 s) with a median difference
+  of 1.2% over cells above 1e-12 (quenched CO and CO2 2.1%; S `atom_loss` -9.0e-4 against +2.9e-3). The cause of
+  that residual is not measured.
 - The thermal-diffusion factors and the CO2-base Dzz fit are VULCAN 2's (`build_atm.py:692`, `:713`), which differ
   from Tsai et al. 2021 appendix A in the factors' signs and coverage and in the CO2 fit (2.15e17 T^0.750 against the
   paper's 7.51e16 T^0.759) [I, read]. No shipped config uses a CO2 base.
@@ -815,7 +823,9 @@ C21 (geometry) and C22 (tangent); C23 is in "Stage repair and element budget".
   described below (`tools/c2h5sh_inputs/`). Benchmark timing [M, daw, one core, cpu/wall >= 0.999, median of 3,
   vulcan3 `6698920`, `output/timing_earth_k2_2026-11-18/`]: Earth 581.45 s (11216 steps) against VULCAN 2's 4174.34 s
   (12482 steps), 7.18x; HD189 66.96 s, as the table's 67.8 s. K2-18b [M, same protocol, vulcan3 `f3e82fd`]: 142.67 s
-  (1961 steps; repeats 142.57-143.40 s), vulcan3 only: no VULCAN 2 column is timed.
+  (1961 steps; repeats 142.57-143.40 s). Both codes at `9f75015` on `d1ee6bd` inputs [M, `output/timing_k2_2026-12-07/`]:
+  vulcan3 148.2 s (1956), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
+  VULCAN master", Transport).
 History of the two cases: an external user reports both converge upstream. Their two YAMLs and the K2-18b network and atm
 file are in hand. The Earth network was not sent: the runs use upstream master's own (`c870b1a`; the pinned vm_branch
 clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and six NASA-9 files are in the pinned clones.
