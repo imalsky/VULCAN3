@@ -183,8 +183,8 @@ supported_inputs:
     note: >-
       Rebuilt whole (ch3sch2_thermo) by tools/ch3sch2_thermo/make_nasa9_file.py,
       so no row of the oracle's file survives; the hash pin is the guard. The
-      table is the RMG-database SulfurLibrary entry CH3SCH2j as at revision
-      2cb99fa. The oracle gets this file through ORACLE_DATA_DELTAS.
+      table is the RMG-database SulfurLibrary entry CH3SCH2j (that file last
+      changed at revision 6521cc6). The oracle gets this file through ORACLE_DATA_DELTAS.
 
   thermo/NASA9/C2H5SH.txt:
     sha256: c905e7961c55c534134360bd5b3bf8cc9c7eb4792dd3046e671a0b93709744ec
