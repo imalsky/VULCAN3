@@ -1060,26 +1060,29 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   O2 (827), CO (784) or NO (439) at layers 70 to 99. The centred drift gives the cell below a negative weight where
   the cell Peclet number passes 2 (`compute_diff_grav`, `C_grav_int`): on the converged column in 2,233 of 9,405 gas
   cells and for 76 of 95 gas species, from layer 57 (S8), 64 (C6H6), 66 (SO2, CH3SCH3), 69 (CO2) and 77 (CO), and for
-  no species of mass 18 or less. The converged column holds 1,240 cells at exactly 0 and 927 non-zero cells between
-  two zeros; all but 7 of those are below `atol` and do not enter the error. From step 20,000 the step stays at
-  9.2-9.6e8 s with no rejection. NH at layer 17 (0.5 to 1.2 cm^-3) is the largest error cell in 48,329 of the 69,780
-  steps, but only by a margin: at step 20,001 the trial changes the gas total of a layer by +2.2% (layer 2), -2.2%
-  (8), -4.8% (12), -6.4% (16), -6.6% (17), -5.7% (28), -4.4% (45), -2.7% (60) and -1.4% (80), H2, CH4, CO2 and NH
-  alike (H2O too above the pin, 0 below it), and the error ratio of H2 is 0.012, 0.012, 0.025, 0.033, 0.033, 0.027,
-  0.018, 0.008 and 0.001 there (NH 0.0405 at layer 17; the limit is 0.0405). The state at the start of the step is
-  hydrostatic to 1e-16, and the rebalance after an accepted step (`y_next = n_0 * ymix`, `_loop_body`) takes the shift
-  out again: over the last 500 states no live cell changes by more than 1e-3 a step. Repeating a trial at other step
-  sizes (steps 20,001 to 22,099, on and off refresh steps) gives a largest error of 0.03 at 1e-6 of the step (O at
-  layers 16 to 19), 0.23 at 1e-4 (S3, S4 at layers 19 and 20), 0.14 at 1e-2 (S8 at layers 20 and 21), 0.0405 at the
-  step taken and 0.17 at 100 times it (S8 at layer 21): the estimate does not fall with the step. [I] So the error
-  estimate at 1x measures a shift of whole layers that the rebalance discards; its sign (gas moving down) fits eddy
-  mixing of the other gases along the H2O gradient that the pin holds (0.1 at the surface, 2e-3 at layer 17), which is
-  not tested. In scratch, with the first-order solution scaled to the gas total of the second-order one before the
-  difference (the error of the mixing ratios), the run certifies at 37,601 steps (t 6.99e13 s, median dt 8.9e8 s), but
-  its column is not the certified one: DMS +31%, C6H6 +52%, CH4 +7%, CO -7%, S8 -16%; which of the two is nearer
-  steady state is not established (inconclusive). Photolysis every step certifies at 71,093 steps with the DMS column
-  0.9% lower and CH4 1.0% higher. Upwind molecular diffusion ends on a 100,000-step cap at t 1.6e13 s, the CH4 column
-  growing at 34% of its flux.
+  every gas species of mass 25 (C2H) or more and none of mass 24 (C2) or less. The converged column holds 1,240 cells
+  at exactly 0 and 927 non-zero cells between two zeros; all but 7 of those are below `atol` and do not enter the
+  error. From step 20,000 the step stays at 9.2-9.6e8 s with no rejection. NH at layer 17 (0.5 to 1.2 cm^-3) is the
+  largest error cell in 48,329 of the 69,780 steps, but only by a margin: at step 20,001 the trial changes the gas
+  total of a layer by +2.2% (layer 2), -2.2% (8), -4.8% (12), -6.4% (16), -6.6% (17), -5.7% (28), -4.4% (45), -2.7%
+  (60) and -1.4% (80), H2, CH4, CO2 and NH alike (H2O too above the pin, 0 below it), and the error ratio of H2 is
+  0.012, 0.012, 0.025, 0.033, 0.033, 0.027, 0.018, 0.008 and 0.001 there (NH 0.0405 at layer 17; the limit is 0.0405).
+  The state at the start of the step is hydrostatic to 1e-16, and the rebalance after an accepted step (`y_next = n_0
+  * ymix`, `_loop_body`) takes the shift out again: over the last 500 states no live cell changes by more than 1e-3 a
+  step. Repeating a trial at other step sizes (steps 20,001 to 22,099, on and off refresh steps) gives a largest error
+  of 0.03 at 1e-6 of the step (O at layers 16 to 19), 0.23 at 1e-4 (S3, S4 at layers 19 and 20), 0.14 at 1e-2 (S8 at
+  layers 20 and 21), 0.0405 at the step taken and 0.17 at 100 times it (S8 at layer 21): the estimate does not fall
+  with the step. [I] So the error estimate at 1x measures a shift of whole layers that the rebalance discards; its
+  sign (gas moving down) fits eddy mixing of the other gases along the H2O gradient that the pin holds (0.1 at the
+  surface, 2e-3 at layer 17), which is not tested. In scratch, with the first-order solution scaled to the gas total
+  of the second-order one before the difference (the error of the mixing ratios), the run certifies at 37,601 steps (t
+  6.99e13 s, median dt 8.9e8 s), but its column is not the certified one: DMS +31%, C6H6 +52%, CH4 +7%, CO -7%, S8
+  -16%; which of the two is nearer steady state is not established (inconclusive). The certified column is itself
+  still moving: at the slopes of its last 500 states the DMS column (5.76e16 cm^-2, +629 cm^-2 s^-1) rises 17% and the
+  C6H6 column (9.8e22 cm^-2) 21% over the 1.6e13 s between the two stop times, while CH4 (-2%), CO (+3%) and S8 (0%)
+  do not account for their differences. A DMS column of 1.4e7 s of its flux makes growth against flux a weak test for
+  DMS. Photolysis every step certifies at 71,093 steps with the DMS column 0.9% lower and CH4 1.0% higher. Upwind
+  molecular diffusion ends on a 100,000-step cap at t 1.6e13 s, the CH4 column growing at 34% of its flux.
   The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
   against 3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`:
   they keep their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
