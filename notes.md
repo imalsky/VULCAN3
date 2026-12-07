@@ -237,7 +237,7 @@ Inputs and data
   upstream also fixed), C4, C5, C6, C7, C12, C14 (networks renumbered), C20 (both
   sides), P18, C25-C28 (low-T reverse rows, HNCO + M, N(2D), sulfur masses; the
   oracle copy gets the same files, `tests/oracle.py::ORACLE_DATA_DELTAS`), C31, C32
-  (HNO3 NASA-9 sets; the oracle copy gets the same file).
+  and C36 (the HNO3 and CH3SCH2 NASA-9 files; the oracle copy gets the same files).
 - Collision limit C30: rate fits extrapolated far from their range give
   super-collisional rates ("Parity ledger").
 - Gravity is `G Mp / Rp^2`; no `gs` knob. `HD189*.yaml` ship the VULCAN 2
@@ -405,6 +405,7 @@ A. Upstream errors corrected in the port
 | C29 | Ros2 step control: the error estimate masks on the pre-step ymix only, so a species the step creates escapes it; the clip zeroes every negative, so the negativity test never fires; a retry keeps the rejected ymix; the dt_min force-accept keeps the rejected solve's ymix and the rebalance accepts that composition | `op.py:2949`, `:2459`, `:2524-2531`, `:2515-2520` | `_make_delta_ratio_fn` masks where the old and the pre-clip trial ymix are both < mtol; `_clip_prologue` zeroes every finite negative and counts it in `nega_y` (master's rule; Ros2 undershoots an empty cell by an amount that grows as dt^3 and with the layer density, so no absolute cut fits: K2-18b, "Earth and K2-18b"); `populated_negative` rejects a trial that drives a gas the estimate weighs below zero; -inf and NaN fail `all_nonneg`; only a real accept is a certificate candidate (a held step wrote copies of one state into the window, longdy 0, and certified a column that never stepped, `tests/test_dt_min_frozen.py::test_held_steps_never_certify_a_column`); `ymix_next` / `atom_loss_next` on accept only; force-accept keeps `s.ymix`, so a second force-accept at exactly `dt_min` with no real accept between ends the run (reason 4; `DtMinFrozenError`, or `raise_if_frozen` after an outer jit; `tests/test_dt_min_frozen.py`). Six shipped runs: 0 force-accepts [M]. 16 cold W39b draws at rtol 0.05 and `dt_min` 1e-14: 5 froze, all in stage 2 from its first step; one force-accepted once and recovered; none recovered after two or more [M]. Exact only between refreshes: a photolysis or geometry refresh can change a mid-run trial (none seen frozen mid-run), and dt held just above the floor (h in (1, 2), so adaptive rtol or a failure outside the estimate) never counts and idles to the cap as before. A column holding none of a conserved atom would read a NaN loss, so `MissingAtomError` refuses it at setup unless the atom is in `loss_ex`; a non-finite gas sum stays non-finite in the condensing clip; `_adjoint_core._clip_dead_mask` matches; `tests/test_step_control.py`; silent | a 0-D VULCAN run with these rules froze a 0.66-dex CH4 error (maxichem notes) | no |
 | C33 | a fixed step floor above the step the error estimate accepts on a fast species: once a force-accept keeps the state (C29), a trial failing there can only repeat | `vulcan_cfg.py:135` `dt_min` 1e-14 | `default.yaml` `dt_min` 1e-15; declared in `tools/audit_master_parity.py`; `tests/test_dt_min_frozen.py` | 5 of 16 cold W39b draws froze at rtol 0.05, measured before C30 counted M as a collision partner ("Differences from VULCAN master"); 6 of 6 shipped `.vul` bitwise [M] | no |
 | C35 | molecular-diffusion boundary rows weigh the neighbour cell with the boundary cell's gravity, so the first and last interface fluxes differ between their two sides and the column is not conserved (was P9) | `op.py:1549-1558` and the same rows in `diffdf_settling` and four Jacobian builders | `compute_diff_grav`: `g[1]` in the bottom row's `y[1]` coefficient, `g[-2]` in the top row's `y[nz-2]` coefficient; `test_closed_transport_conserves_the_weighted_column`; the oracle copy through `ORACLE_CODE_DELTAS_REPEATED` | closed trace-H Earth H/N +16% at 1.3e15 s -> -0.3% at 1.6e18 s; shipped columns <= 0.019 dex, gate counts unchanged ("Stage repair and element budget") | no |
+| C36 | CH3SCH2 NASA-9 file holds the ethylthiyl isomer CH3CH2S (the raw Burcat entry `C2H5S ethyl thio radical CH3CH2S*`, Hf298 23.324 kcal/mol; the table has no CH3SCH2 entry) | `thermo/NASA9/CH3SCH2.txt` | rebuilt as a NASA-9 fit of the RMG-database SulfurLibrary table for CH3-S-CH2 (Hf298 33.53 kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K) by `tools/ch3sch2_thermo/make_nasa9_file.py`; `ch3sch2_thermo`, declared | G +9.5 to +8.8 kcal/mol at 200-400 K; K2-18b 1876 -> 1956 steps; the two DMS networks only; sizes in "Earth and K2-18b" | no (the three pinned clones carry the same file) |
 | L1 | `diffdf_settling_vm` drops the `vm` drift at the bottom interface | `op.py:1845-1848` | consistent; `test_diffusion`; silent | one cell, `use_settling` only | no |
 | L2 | vm_branch setup `vm` rolls a 2-D array without `axis=0` | `vulcan3_vm_branch/build_atm.py:803` | `axis=0`; silent | 5e-10 at step 2 | no |
 | P18 | `sflux-GJ1214.txt` pads 133.75-181.55 nm with 464 zero rows | `atm/stellar_flux/sflux-GJ1214.txt` | upstream's regenerated file, `gj1214_upstream_regenerated`; declared | 0 shipped; regeneration lowers every flux 1.392x | bb9255b1 |
@@ -495,9 +496,9 @@ ledger" or the named repo's notes.
 - vulcan3, measured unreachable: `K_eq_array` clips only the exp() argument (`rates_jax._EXP_ARG_MAX` 709), not log K;
   the largest delta_n < 0 log K over 100-6000 K is 433.6; NCHO and SNCHO overflow only below 58 K. Fix only if a
   config below ~60 K ships (clip the whole log K, re-run the gates).
-- vulcan3, K2-18b inputs kept as received: the CH3SCH2 and CH3SO NASA-9 files hold other isomers' data, CH3SCH2 is
-  destroyed only by its own decomposition and the reverses of the rows that form it, and the network lacks an O3
-  formation row and O3 photolysis; the config is a numerics case
+- vulcan3, K2-18b inputs kept as received: the CH3SO NASA-9 file holds another isomer's data (CH3SCH2's did, until
+  C36), CH3SCH2 is destroyed only by its own decomposition and the reverses of the rows that form it, and the
+  network lacks an O3 formation row and O3 photolysis; the config is a numerics case
   ("Earth and K2-18b").
 - vulcan3, both codes [I for upstream], Jupiter: the `fix_species` pin freezes each condensate through the whole
   column at its value at the pin step, so the trace ice above the cloud top (NH3 ice below 2e-8 at layers 58 to 60,
@@ -807,7 +808,7 @@ C21 (geometry) and C22 (tangent); C23 is in "Stage repair and element budget".
 
 - Shipped [M, daw CPU, one core, the commit's tree]: `vulcan3 -c Earth` certifies in 11216 steps (t 1.43e11 s, longdy
   0.100, 537 s), the timed runs' count; `vulcan3 -c K2-18b` in 1961 (t 7.23e9 s, longdy 0.0255, 142 s with compile; 1876 since the CH3SCH2 + M
-  correction, `a9b238d`).
+  correction, `a9b238d`; 1956 since the CH3SCH2 thermo file, C36: t 7.16e9 s, longdy 0.0186 [M, laptop CPU]).
   `Earth.yaml` is VULCAN 2's example with O2 pinned at 0.2 (the cure below), the example's own network, atm and
   NASA-9 files; `K2-18b.yaml` is the external user's case with upwind molecular diffusion (the hybrid central phase
   does not certify in either code, below), its network and atm file as received and the C2H5SH inputs built as
@@ -879,26 +880,39 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   side as written and build K_eq from non-M species (`make_chem_funs.py:228-256`, `:569-580`; `network.py:473-474`).
   Corrected: 1876 steps; at layer 115 H2CS 3.2e-5 -> 1.0e-11, CS 1.3e-5 -> 5.4e-9 (H2CS was lost 99.7% to photolysis,
   now 100% to the association); the sulfur moves into CH3SCH2 (2.0e-5 at layer 115, 7.9e-5 at layer 90); DMS 5.4e-18
-  -> 2.5e-11 at layer 30, made 100% by H2 + CH3SCH2 -> CH3SCH3 + H. From layer 60 up the association runs at the
-  collision ceiling: the NASA-9 reaction enthalpy (163-166 kJ/mol) lies above E_inf (138 kJ/mol), an activation
-  energy near -3000 K, which the wrong-isomer file below explains. CH3SCH2 has no attack by H, O or O2 and no
+  -> 2.5e-11 at layer 30, made 100% by H2 + CH3SCH2 -> CH3SCH3 + H. From layer 60 up the association ran at the
+  collision ceiling until C36: the old file's reaction enthalpy (163-166 kJ/mol) lay above E_inf (138 kJ/mol), an
+  activation energy near -3000 K (the wrong-isomer file, next entry). CH3SCH2 has no attack by H, O or O2 and no
   photolysis in the network. The row's k0 (2.16e-16, no T dependence) acts only at the bottom layer; kinf = 4.4e13
   exp(-16600/T) s^-1.
-- `thermo/NASA9/CH3SCH2.txt` (vendored, as in both pinned clones) holds Burcat's ethylthiyl radical CH3CH2S, not
-  CH3SCH2: its 200-1000 K block is the `C2H5S ethyl thio radical CH3CH2S* HF298=23.324 kcal` entry of the clones'
-  `new_nasa9.TXT` (97.6 kJ/mol) [M, read]; the bundled Burcat files have no CH3SCH2 entry. Every reverse rate through
-  CH3SCH2 (its decomposition and the H-abstraction rows that make DMS from it) then rests on the wrong isomer.
-  Sources for CH3SCH2: the RMG-database `SulfurLibrary` entry `CH3SCH2j` (CBS-QB3: Hf298 33.53 kcal/mol, S298 71.55
-  cal/mol/K, Cp at 300-1500 K; no licence found on that repository); 32.7 +- 1.4 kcal/mol measured (Jefferson,
-  Nicovich & Wine, NASA NTRS 19980015258); 137.9 +- 1.4 kJ/mol from ATcT [unverified: the page refuses automated
-  reads]. A NASA-9 fit of the library table (`scratch/k2_thermo/make_nasa9.py`; the library's ethylthiyl table,
+- `thermo/NASA9/CH3SCH2.txt`, rebuilt (C36): the three pinned clones' file is Burcat's ethylthiyl radical CH3CH2S,
+  not CH3SCH2. Its 200-1000 K block is the `C2H5S ethyl thio radical CH3CH2S* HF298=23.324 kcal` entry of the clones'
+  `new_nasa9.TXT` (97.6 kJ/mol) [M, read], and the Burcat table has no CH3SCH2 entry, so every reverse rate through
+  CH3SCH2 (its decomposition and the H-abstraction rows that make DMS from it) rested on the wrong isomer. Sources
+  for CH3SCH2: the RMG-database `SulfurLibrary` entry `CH3SCH2j` (structure CH3-S-CH2 [M, read]; CBS-QB3: Hf298 33.53
+  kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K, as at revision `2cb99fa`; no licence file on that repository,
+  numbers only are taken); 32.7
+  +- 1.4 kcal/mol measured (Jefferson, Nicovich & Wine, NASA NTRS 19980015258); 137.9 +- 1.4 kJ/mol from ATcT
+  [unverified: the page refuses automated reads]. The file is a NASA-9 fit of the library table
+  (`tools/ch3sch2_thermo/make_nasa9_file.py`: largest Cp residual 0.145 cal/mol/K; the library's ethylthiyl table,
   fitted the same way, differs from Burcat's file by 0.7 kcal/mol in Hf298 and at most 0.7 cal/mol/K in Cp, the two
-  sources' difference included) lies 9.5 to 8.8 kcal/mol above the vendored file in G at 200-400 K [M]. With it
-  `CH3SCH2 + M -> H2CS + CH3 + M` is endothermic by 121.3 kJ/mol, below the row's E_inf of 138.0 (164.0 with the
-  vendored file), and the C-H bond of DMS is 94.1 kcal/mol (83.9; measured 93.7 +- 1.4, same report). Not applied.
-  With it `K2-18b` certifies in 1956 steps: DMS 4.7e-11 -> 3.0e-9 at 1.7e-5 bar, 7.4e-11 -> 4.8e-10 at 9.5e-4 bar,
-  2.5e-11 -> 9.7e-13 at 1.6 bar; CH3SCH2 down by up to 11.6 dex. The water-world 1x column (below) certifies in
-  69,780 steps with DMS within 0.010 dex; 10x is not run [M, laptop CPU, code `9f75015`].
+  sources' difference included) and lies 9.5 to 8.8 kcal/mol above the old file in G at 200-400 K [M]. Outside
+  300-1500 K it is a Wilhoit extrapolation (Cp tops the classical 21 R by 0.6% near 5600 K), and S298 has no
+  independent check: the library's DMS S298 is 1.3 cal/mol/K above the vendored Burcat DMS file's. With it
+  `CH3SCH2 + M -> H2CS + CH3 + M` is endothermic by 121.3 kJ/mol, below the row's E_inf of 138.0 (164.0 before), and
+  the C-H bond of DMS is 94.1 kcal/mol (83.9 before; measured 93.7 +- 1.4, same report; `test_ch3sch2_thermo.py`).
+  `K2-18b` certifies in 1956 steps: DMS 4.7e-11 -> 3.0e-9 at 1.7e-5 bar, 7.4e-11 -> 4.8e-10 at 9.5e-4 bar, 2.5e-11
+  -> 9.7e-13 at 1.6 bar; CH3SCH2 down by up to 11.6 dex. The water-world 1x column (below) certifies in 69,780 steps;
+  against the old file's column (69,570 steps, daw CPU) DMS is within 0.010 dex where its mixing ratio is above
+  1e-15 and within 0.08 dex elsewhere. 10x stalls as before (median dt 1.06e4 s at step 12,000) [M, laptop CPU,
+  `9f75015` with the new file].
+  A one-off scan of the 126 NASA-9 files for the same error [M, scripts in the git-ignored `scratch/k2_thermo/`]:
+  the 25 cut from the Burcat table by label (only CH3SCH2 and CH3SO name another molecule), 79 against photochem's
+  `zahnle_earth.yaml` by Hf298 and S298 (none beyond 8 kJ/mol or 8 J/mol/K that is another molecule; C4H3 is the n-
+  isomer here and 52 kJ/mol above photochem's, CH3O 8.6 and N2H2 9.9 kJ/mol off, older values); the other 22 were
+  compared with no source. Kept as found: `TiH.txt` (TiSNCHO network only, no config) has Cp -193 J/mol/K at 300 K;
+  `NH3_l_s.txt` and `S8_l_s.txt` hold the gas data, unread by any rate (`rates_jax.py:202` and `:341` keep
+  condensation rows out of the forward and reverse rates). Cross sections and compositions were not checked.
   `thermo/NASA9/CH3SO.txt` is the HOCH2S isomer too (Hf298 -33.85 kJ/mol; methylsulfinyl is -69.9, Resende & Ornellas
   2002), as in the pinned clones; it feeds the reverses of CH3SO's three formation rows, and CH3SO holds 6e-12 of the
   sulfur on the shipped column [M, daw, `f3e82fd`]. The network keeps O3 only in `CH3SO + O3 -> CH3S + O2 + O2`, and
@@ -961,12 +975,13 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   ice spread above the cloud top stays. Runs and the driver: `scratch/jupiter_pin/`.
   The config's atm, top-flux and network files are the pinned clones' and are hash-pinned.
 - K2-18b, decided: the network and thermo files stay as received (they equal the pinned clones' and the external
-  user's), and the config ships as a numerics case (condensation, upwind diffusion). Its sulfur partitioning and DMS
-  are not results and are quoted nowhere outside this section; the config header and `tests/science_sources.yaml`
-  say so. Not done: correct-isomer NASA-9 files (a CH3SCH2 fit of a library table is built, above; CH3SO has an
-  enthalpy only), added CH3SCH2 sinks or O3 chemistry (no sourced rates). Telling the network's author is the
-  maintainer's call.
-- K2-18b reaction-rate adjoint [M, laptop CPU, `9f75015`, `scratch/k2_adjoint/`]: the column certifies in 1876 steps
+  user's), except the CH3SCH2 file, rebuilt on the maintainer's decision (C36), and the config ships as a numerics
+  case (condensation, upwind diffusion). Its sulfur partitioning and DMS are not results and are quoted nowhere
+  outside this section; the config header and `tests/science_sources.yaml` say so. Not done: a correct-isomer CH3SO
+  file (an enthalpy only is published, above), added CH3SCH2 sinks or O3 chemistry (no sourced rates). Telling the
+  network's author is the maintainer's call.
+- K2-18b reaction-rate adjoint, made before C36 on the ethylthiyl file and not rerun [M, laptop CPU, `9f75015`,
+  `scratch/k2_adjoint/`]: the column certifies in 1876 steps
   (t 9.70e9 s, longdy 0.0198, 50 s); no boundary fluxes, so its DMS is photochemical. Loss ln VMR at layer 69 (9.5e-4
   bar), with `make_body_terms` (fix_species regime) and `make_photo_recompute_k`. `audit_adjoint_scope` passes for DMS,
   CH4, CO2 and NH3 (worst defect 0.10, O2 at layer 105, ymix 1e-14; DMS footprint 4.1e-3); `null_quality` 1.6e-2,

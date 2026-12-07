@@ -129,9 +129,9 @@ supported_inputs:
       chemistry. In no pinned clone,
       so the hash pin is the whole guard. K2-18b.yaml removes `S + CN -> N + CS`
       and its reverse by position (remove_list 891, 892), as the user's config does.
-      Otherwise kept as received, with known limits: thermo/NASA9/CH3SCH2.txt
-      and CH3SO.txt (the pinned clones' files) hold the CH3CH2S and HOCH2S
-      isomers' data, CH3SCH2 is destroyed only by its own decomposition and
+      Otherwise kept as received, with known limits: thermo/NASA9/CH3SO.txt
+      (the pinned clones' file) holds the HOCH2S isomer's data, CH3SCH2 is
+      destroyed only by its own decomposition and
       the reverses of the rows that form it, and the network has no ozone
       formation row or ozone photolysis. K2-18b.yaml is a numerics case; its
       sulfur and dimethyl sulfide abundances are not results.
@@ -175,6 +175,16 @@ supported_inputs:
     sha256: a74cd0b17bb1a95af8d7d4daf6de13569a3ad2ba86bad00a7b47e95efd972028
     oracle: null
     note: The external user's K2-18b T-P and Kzz file, as received.
+
+  thermo/NASA9/CH3SCH2.txt:
+    sha256: 05c9fa3a726916f73842feb642f30502eb5ec84a9df17656a028fb658d65b423
+    oracle: null
+    diverges: [ch3sch2_thermo]
+    note: >-
+      Rebuilt whole (ch3sch2_thermo) by tools/ch3sch2_thermo/make_nasa9_file.py,
+      so no row of the oracle's file survives; the hash pin is the guard. The
+      table is the RMG-database SulfurLibrary entry CH3SCH2j as at revision
+      2cb99fa. The oracle gets this file through ORACLE_DATA_DELTAS.
 
   thermo/NASA9/C2H5SH.txt:
     sha256: c905e7961c55c534134360bd5b3bf8cc9c7eb4792dd3046e671a0b93709744ec
@@ -382,6 +392,23 @@ intentional_divergences:
       below 1000 K (Cp/R 19.8 instead of 8.67 at 500 K) and on the
       200-1000 K fit above. VULCAN-JAX drops the below-200 K set. Only
       NCHO_full_photo_network and SNCHO_DMS_photo_network_Tsai2024 carry HNO3.
+    recorded_in: tests/oracle.py::ORACLE_DATA_DELTAS
+
+  ch3sch2_thermo:
+    files: [thermo/NASA9/CH3SCH2.txt]
+    reason: >-
+      Upstream's CH3SCH2 file is the raw Burcat table's entry for the
+      ethylthiyl radical CH3CH2S (`C2H5S ethyl thio radical CH3CH2S*`,
+      HF298 = 23.324 kcal/mol); the table has no CH3SCH2 entry. With it
+      CH3SCH2 + M -> H2CS + CH3 + M is endothermic by 164 kJ/mol, above the
+      row's own high-pressure barrier (138 kJ/mol), and the C-H bond of
+      CH3SCH3 comes out at 83.9 kcal/mol against a measured 93.7 +- 1.4
+      (Jefferson, Nicovich & Wine, NASA NTRS 19980015258). VULCAN-JAX fits a
+      NASA-9 file to the RMG-database SulfurLibrary entry CH3SCH2j (CBS-QB3
+      with hindered rotors: Hf298 33.53 kcal/mol, S298 71.55 cal/mol/K, Cp at
+      300-1500 K), which gives 121 kJ/mol and 94.1 kcal/mol. Only
+      SNCHO_DMS_photo_network_2025 and SNCHO_DMS_photo_network_Tsai2024
+      carry CH3SCH2.
     recorded_in: tests/oracle.py::ORACLE_DATA_DELTAS
 
   sulfur_compose_masses:
