@@ -1014,8 +1014,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   2,953 of 3,635 trials (median dt 1.1e4 s, error 0.040, 99% accepted); at 1x it is DMS at layer 17 and C6H6 at
   layers 58-59, dt near 1e9 s. The sulfur there swings between S and S2, with S3 and S4 following. On the C36 file,
   at step 12,000 (t 5.66e8 s, median dt 1.06e4 s) and layer 20 (16 mbar), S2 spans 0.58 dex over the ring and S4
-  1.13 dex, S in antiphase, period near 5.9e5 s or 43 steps (`scratch/k2_hycean/ring_wave.py`). It is an oscillation
-  of the chemistry, which the controller resolves: with every photolysis rate frozen from the stop it stays (S4 1.26
+  1.13 dex, S in antiphase, period near 5.9e5 s or 43 steps (`scratch/k2_hycean/ring_wave.py`). The controller resolves
+  it, and the radiative feedback does not drive it: with every photolysis rate frozen from the stop it stays (S4 1.26
   dex, period 5.9e5 s, dt 1.10e4 s), and photolysis every step leaves the step at 9.5e3 s. In the whole-column-pin
   run at t 1.36e9 s it sits at layers 22-27 with S4 spanning 2.1 dex.
   Sulfur-chain rates at 10x [M, laptop CPU, C36 file, scratch copies of the network in `scratch/k2_s3photo/`, 12,000
@@ -1032,12 +1032,13 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   (e) photochem's whole allotrope set (both photolysis rows with S4 split evenly, S + S2 + M, S2 + S2 + M, S4 + S4 +
   M, S + S3, S3 + O, S4 + O; no HS4 chemistry): no wave, t 1.78e12 s and dt 1.1e8 s at step 12,000, 100 times (d);
   40,000 steps reach t 5.03e12 s, the DMS column grows at 2.7e-7 of its flux (surface DMS 7.2e-9) and CH4 at 181% of
-  its flux, longdy 0.64 at the cap. (f) (e) with energy-limited photolysis: by the vendored NASA-9 files `S4 -> S3 +
-  S` needs 286 kJ/mol (418 nm), outside the S4 table (425-575 nm), and `S3 -> S2 + S` 261 kJ/mol (458 nm); with that
-  S4 row removed and S3 cut at 458 nm there is no wave, but t is 1.46e10 s and dt 2.0e5 s at step 12,000, the DMS
-  column growing at 61% of its flux. So the speed of (e) rests on a channel that is closed, and with physical
-  photolysis ((d), (f)) the wave goes but a second limit holds the step near 2-4e5 s (in (c) it is SO2 at layer 65;
-  not traced in (d) or (f)). The shipped network is unchanged (`todo.md`).
+  its flux, longdy 0.64 at the cap. (f) (e) without the `S4 -> S3 + S` row: no wave, but t is 1.46e10 s and dt 2.0e5 s
+  at step 12,000, the DMS column growing at 61% of its flux. That channel needs 286 kJ/mol by the vendored NASA-9
+  files at 298 K (418 nm; 438 nm in Krasnopolsky 2013 by a reviewer's reading, not read here), so it is closed over
+  all or nearly all of the S4 table (425-575 nm). `S3 -> S2 + S` needs 261 kJ/mol (458 nm); a 458 nm threshold line
+  left J(S3) and the run unchanged to the printed digits, so that cut is untested. So the speed of (e) rests on a
+  channel that is closed or nearly so, and without it ((d), (f)) the wave goes but a second limit holds the step near
+  2-4e5 s (in (c) it is SO2 at layer 65; not traced in (d) or (f)). The shipped network is unchanged (`todo.md`).
   The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
   against 3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`:
   they keep their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
