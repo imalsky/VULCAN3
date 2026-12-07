@@ -1037,13 +1037,49 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   files at 298 K (418 nm; 438 nm in Krasnopolsky 2013 by a reviewer's reading, not read here), so it is closed over
   all or nearly all of the S4 table (425-575 nm). `S3 -> S2 + S` needs 261 kJ/mol (458 nm); a 458 nm threshold line
   left J(S3) and the run unchanged to the printed digits, so that cut is untested. So the speed of (e) rests on a
-  channel that is closed or nearly so, and without it ((d), (f)) the wave goes but a second limit holds the step near
-  2-4e5 s. Traced in (c) and (f): it is SO2 at layer 65 (1.4e-6 bar), which sets the error in 1,727 of 2,852 trials of
-  (f) past 1e10 s (error 0.049, 98% accepted) after the step had reached 2.7e8 s. That cell is an island: SO2 is
-  exactly 0 at layers 64 and 66 and 2.2e-15 at 65, where it moves 9% a step with no trend (0.015 dex over the ring);
-  (c) and (d) end with the same hole at layer 64, while (e) and the certified 1x column hold 1e-12 there. So the
-  second limit is a zeroed cell inside the SO2 cliff (6.4e-9 at layer 60), a matter of the step control and not of the
-  sulfur chain; what zeroes it is not traced. The shipped network is unchanged (`todo.md`).
+  channel that is closed or nearly so. Without it ((d), (f)) the wave goes and the photolysis refresh sets the step
+  (`ini_update_photo_frq` 100). Traced in (f): the step reaches 5.35e8 s by step 9,199, and the refresh steps 8,500,
+  8,700, 9,000, 9,200 and 9,500 each open a run of 9 to 42 rejected trials that takes it down to between 3e-5 and 3e3
+  s, the error set by OH, H and O_1 at layers 11 to 28 and not falling with the step; (c) has 8 of its 13 such runs on
+  refresh steps. After step 9,500 the step stays at 2-4e5 s, SO2 at layer 65 (2.2e-15, between cells at 0) the largest
+  error cell in 1,661 of 2,501 trials. With the refresh dropped once the pin starts (rates frozen, not a physical
+  state) (f) reaches t 2.18e12 s at step 12,000, median dt 4.9e8 s. With photolysis every step (`ini_update_photo_frq`
+  and `final_update_photo_frq` 1) it reaches t 2.33e12 s, median dt 1.2e8 s, with no such run after the pin starts and
+  CH3SCH3 at layers 54 to 56 the largest error cell; continued, it certifies falsely at step 25,290 (t 4.11e12 s, ring
+  span 2.0e7 s at dt 3.99e4 s; CH4 column growing at 22% of its flux, DMS column 7.5e22 cm^-2), with SO2 at 6.6e-9,
+  1.5e-11, 0, 5.5e-16, 0, 1.8e-20, 0 over layers 63 to 69. With upwind molecular diffusion as well (`use_vm_mol`) SO2
+  falls smoothly and 182 cells are 0 against 1,137, but the run ends on a 60,000-step cap at t 6.7e12 s, dt 1.37e8 s,
+  the DMS column (9.4e22 cm^-2) growing at 17% of its flux. The shipped rates with photolysis every step keep the wave
+  (t 5.6e8 s, dt 9.7e3 s, S4 1.53 dex at layer 21). [I] A refresh after large steps moves the balance of the fast
+  radicals, and the first-order solution of the error estimate keeps 1 - 1/gamma = 0.41 of a stiff cell's displacement
+  at any step size, so trials fail until the step nears the radical's lifetime. The shipped network is unchanged
+  (`todo.md`).
+  Where the steps go at 1x [M, laptop CPU, C36 file, every trial traced, `scratch/k2_s3photo/`]. The certified run
+  takes 69,780 steps (t 5.40e13 s). The first 10,000 (to t 7.6e11 s) hold all 7,174 rejected trials; 5,881 of them
+  pass the error test and fail on a populated cell going negative, the first such cell being CO2 (2,141), N2 (1,090),
+  O2 (827), CO (784) or NO (439) at layers 70 to 99. The centred drift gives the cell below a negative weight where
+  the cell Peclet number passes 2 (`compute_diff_grav`, `C_grav_int`): on the converged column in 2,233 of 9,405 gas
+  cells and for 76 of 95 gas species, from layer 57 (S8), 64 (C6H6), 66 (SO2, CH3SCH3), 69 (CO2) and 77 (CO), and for
+  no species of mass 18 or less. The converged column holds 1,240 cells at exactly 0 and 927 non-zero cells between
+  two zeros; all but 7 of those are below `atol` and do not enter the error. From step 20,000 the step stays at
+  9.2-9.6e8 s with no rejection. NH at layer 17 (0.5 to 1.2 cm^-3) is the largest error cell in 48,329 of the 69,780
+  steps, but only by a margin: at step 20,001 the trial changes the gas total of a layer by +2.2% (layer 2), -2.2%
+  (8), -4.8% (12), -6.4% (16), -6.6% (17), -5.7% (28), -4.4% (45), -2.7% (60) and -1.4% (80), H2, CH4, CO2 and NH
+  alike (H2O too above the pin, 0 below it), and the error ratio of H2 is 0.012, 0.012, 0.025, 0.033, 0.033, 0.027,
+  0.018, 0.008 and 0.001 there (NH 0.0405 at layer 17; the limit is 0.0405). The state at the start of the step is
+  hydrostatic to 1e-16, and the rebalance after an accepted step (`y_next = n_0 * ymix`, `_loop_body`) takes the shift
+  out again: over the last 500 states no live cell changes by more than 1e-3 a step. Repeating a trial at other step
+  sizes (steps 20,001 to 22,099, on and off refresh steps) gives a largest error of 0.03 at 1e-6 of the step (O at
+  layers 16 to 19), 0.23 at 1e-4 (S3, S4 at layers 19 and 20), 0.14 at 1e-2 (S8 at layers 20 and 21), 0.0405 at the
+  step taken and 0.17 at 100 times it (S8 at layer 21): the estimate does not fall with the step. [I] So the error
+  estimate at 1x measures a shift of whole layers that the rebalance discards; its sign (gas moving down) fits eddy
+  mixing of the other gases along the H2O gradient that the pin holds (0.1 at the surface, 2e-3 at layer 17), which is
+  not tested. In scratch, with the first-order solution scaled to the gas total of the second-order one before the
+  difference (the error of the mixing ratios), the run certifies at 37,601 steps (t 6.99e13 s, median dt 8.9e8 s), but
+  its column is not the certified one: DMS +31%, C6H6 +52%, CH4 +7%, CO -7%, S8 -16%; which of the two is nearer
+  steady state is not established (inconclusive). Photolysis every step certifies at 71,093 steps with the DMS column
+  0.9% lower and CH4 1.0% higher. Upwind molecular diffusion ends on a 100,000-step cap at t 1.6e13 s, the CH4 column
+  growing at 34% of its flux.
   The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
   against 3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`:
   they keep their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
@@ -1355,6 +1391,7 @@ packaged default's load) and is never refused.
 
 - Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].
 - Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M].
+- Water-world K2-18b at 1x, to cut the 69,780 steps (numbers in "Earth and K2-18b"): photolysis every step (71,093 steps, same column to 1%) and upwind molecular diffusion (`use_vm_mol`: 100,000-step cap at t 1.6e13 s, uncertified).
 - Removing `retry_exhausted` from `_decide_step`: primals stay bitwise, but `run_jvp` on HD189 photo on moves (tangent_longdy 0.00184703606 in the 9th digit, |change in dy|/y at most 9.5e-12 above ymix 1e-14) [M]; any change to the step's program can do this to a tangent.
 - A host callback to raise `DtMinFrozenError` under an outer jit: the program never enters JAX's persistent cache [M, CPU, jit(eval_batch) at 1 lane: compile 80-83 s on every process, no file; without it 147 s writing 1.39 GB, then a hit in 31 s].
 - A looser absolute `nega_cut` for a condensate's cloud-edge undershoot: at -1e6 K2-18b still stalls at dt 17.7 s, at -1e8 it rejects 2,042 steps [M]; the undershoot grows as dt^3.
