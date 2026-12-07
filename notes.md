@@ -203,8 +203,10 @@ Transport
   H is 0.79 against 0.093, mu is off by 39%, and the run certifies at 7866 steps and t 2.3e8 s. vulcan3 and vm_branch
   (pure upwind) agree in the top-interface `vm` to 3e-4 and in He to 4 digits, meet that balance to 6e-3 at the top
   and 3.1e-2 at the cloud base, and certify at 1956 and 1966 steps (t 7.16e9 and 6.66e9 s) with a median difference
-  of 1.2% over cells above 1e-12 (quenched CO and CO2 2.1%; S `atom_loss` -9.0e-4 against +2.9e-3). The cause of
-  that residual is not measured.
+  of 1.2% over cells above 1e-12 (quenched CO and CO2 2.1%; S `atom_loss` -9.0e-4 against +2.9e-3). The CO and CO2
+  gap is not stopping slack: vulcan3 run on to t 7.4e10 s (`yconv_cri` and `yconv_min` 1e-3, 7165 steps, longdy
+  9.4e-4) moves by 0.16% in the median and under 0.1% in CO and CO2 (H2S 7.5% aloft; S `atom_loss` +5.3e-3), and
+  stays 2.1% from vm_branch. Which departure causes it is not measured (the collision limit C30 is untested).
 - The thermal-diffusion factors and the CO2-base Dzz fit are VULCAN 2's (`build_atm.py:692`, `:713`), which differ
   from Tsai et al. 2021 appendix A in the factors' signs and coverage and in the CO2 fit (2.15e17 T^0.750 against the
   paper's 7.51e16 T^0.759) [I, read]. No shipped config uses a CO2 base.
@@ -1324,6 +1326,9 @@ packaged default's load) and is never refused.
 - `analytical_TP_H14`'s `expn` is slow on arrays mixing arguments below and above
   1 (nz 50 `load_TPK` 4:14 on one core); no shipped config uses it.
 - `tools/bench_table1.sh` writes under the system temp dir unless `BENCH_OUT` is set.
+- Batched geometry and `vm` refresh [I, read]: `run_batch` and `run_queue` key the cadence to the iteration tick and
+  refresh only on an accepted step (`_loop_body.py:351-352`), so a trial rejected on a multiple of `update_frq` puts
+  the refresh off to the next multiple or the next certificate candidate; the solo runner refreshes on the retry.
 - `steady_state_grad`, `HD189.yaml` and `VULCAN3_SOLVER=reference` stay.
 - Validation refuses `slope_min_cap` above 1e-7 and `slope_min_floor` above 1e-9 s^-1 (10x the shipped values; no
   bound follows from the code, since the slope test turns vacuous only at yconv_min / dt_lookback, a run-time value).
