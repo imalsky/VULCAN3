@@ -1023,8 +1023,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   low-pressure rate constant of S2 + S2 + M -> S4 is 8,200 times that of S + S2 + M -> S3 (the Du et al. 2011 row);
   in photochem the ratio is 0.9, and photochem photolyses S3. (a) `S3 -> S2 + S` added with photochem's `S3.h5`
   table (350-475 nm, peak 5.87e-17 cm^2; Billmers & Smith 1991, yield assumed, by its `metadata.yaml`): J 0.034
-  s^-1 at 16 mbar at step 300, against 0.028 s^-1 for S + S3 there (8e-11 [S], baseline ring mean); t 7.9e8 s, dt 1.24e4 s, the wave
-  moves to layers 22-25. (b) (a) with S2 + S2 + M at photochem's 9.0e-26 T^-2: t 4.3e9 s, dt 2.4e4 s, wave at layers
+  s^-1 at 16 mbar at step 300, against 0.028 s^-1 for S + S3 there (8e-11 [S], baseline ring mean); t 7.9e8 s, dt
+  1.24e4 s, the wave moves to layers 22-25. (b) (a) with S2 + S2 + M at photochem's 9.0e-26 T^-2: t 4.3e9 s, dt 2.4e4 s, wave at layers
   24-27. (c) `S + S4 -> S2 + S3` with no barrier alone (the row's tag reads `withEa0moreStable`): the wave goes, and
   the run certifies falsely at step 17,497 (t 1.94e10 s; CH4 column growing at 105% of its flux, DMS at 55%), SO2
   at layer 65 setting the error in 3,605 of 5,177 trials past 1e10 s, dt 1.4e5 s. (d) S + S2 + M at photochem's
@@ -1038,8 +1038,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   DMS column growing at 61% of its flux. So the speed of (e) rests on a channel that is closed, and with physical
   photolysis ((d), (f)) the wave goes but a second limit holds the step near 2-4e5 s (in (c) it is SO2 at layer 65;
   not traced in (d) or (f)). The shipped network is unchanged (`todo.md`).
-  The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10 against
-  3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`: they keep
+  The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
+  against 3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`: they keep
   their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
   `fix_species_start` blocks) [M, read]. The 1x certificate holds on a stricter test: over its ring the DMS column
   grows at 1.5e-7 of its flux and CH4 falls at 1.8% of its flux. `fix_species_from_coldtrap_lev: false` at 1x also
