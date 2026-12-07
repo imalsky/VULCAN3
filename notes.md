@@ -206,7 +206,10 @@ Transport
   of 1.2% over cells above 1e-12 (quenched CO and CO2 2.1%; S `atom_loss` -9.0e-4 against +2.9e-3). The CO and CO2
   gap is not stopping slack: vulcan3 run on to t 7.4e10 s (`yconv_cri` and `yconv_min` 1e-3, 7165 steps, longdy
   9.4e-4) moves by 0.16% in the median and under 0.1% in CO and CO2 (H2S 7.5% aloft; S `atom_loss` +5.3e-3), and
-  stays 2.1% from vm_branch. Which departure causes it is not measured (the collision limit C30 is untested).
+  stays 2.1% from vm_branch. The collision limit C30 is not its cause: with `apply_collision_limit` bypassed at run
+  time (1956 steps, t 7.11e9 s) CO and CO2 move by 0.1-0.3% and stay 2.1% from vm_branch. C30 does carry most of the
+  rest: against vm_branch the median falls from 1.2% to 0.30%, the maximum from 99% (C, NCO, HNCO, CN near 1e-7 bar)
+  to 6.2%, H2O from 7.1% to 2.2% and CH4 from 3.8% to 0.9%. The CO and CO2 offset has no measured cause.
 - The thermal-diffusion factors and the CO2-base Dzz fit are VULCAN 2's (`build_atm.py:692`, `:713`), which differ
   from Tsai et al. 2021 appendix A in the factors' signs and coverage and in the CO2 fit (2.15e17 T^0.750 against the
   paper's 7.51e16 T^0.759) [I, read]. No shipped config uses a CO2 base.
