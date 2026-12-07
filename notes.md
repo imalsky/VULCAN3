@@ -1038,7 +1038,12 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   all or nearly all of the S4 table (425-575 nm). `S3 -> S2 + S` needs 261 kJ/mol (458 nm); a 458 nm threshold line
   left J(S3) and the run unchanged to the printed digits, so that cut is untested. So the speed of (e) rests on a
   channel that is closed or nearly so, and without it ((d), (f)) the wave goes but a second limit holds the step near
-  2-4e5 s (in (c) it is SO2 at layer 65; not traced in (d) or (f)). The shipped network is unchanged (`todo.md`).
+  2-4e5 s. Traced in (c) and (f): it is SO2 at layer 65 (1.4e-6 bar), which sets the error in 1,727 of 2,852 trials of
+  (f) past 1e10 s (error 0.049, 98% accepted) after the step had reached 2.7e8 s. That cell is an island: SO2 is
+  exactly 0 at layers 64 and 66 and 2.2e-15 at 65, where it moves 9% a step with no trend (0.015 dex over the ring);
+  (c) and (d) end with the same hole at layer 64, while (e) and the certified 1x column hold 1e-12 there. So the
+  second limit is a zeroed cell inside the SO2 cliff (6.4e-9 at layer 60), a matter of the step control and not of the
+  sulfur chain; what zeroes it is not traced. The shipped network is unchanged (`todo.md`).
   The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
   against 3e-14 at layer 18). Once the pin starts, neither code updates or clears the condensation rows of `k`:
   they keep their last value (`_loop_body` `fire_conden`; VULCAN 2 and 3 `op.py:856`, and nothing in the three later
