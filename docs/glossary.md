@@ -34,7 +34,7 @@ Master's `plot_py/` reads these names from a `.vul` file, and `pyproject.toml` l
 | master | the pinned VULCAN 2 code that this package ports and is tested against | |
 | lane | one profile (column) of a batched run: one slice of the batch axis of the carry in `run_batch` and `run_queue` | |
 | carry | the state of the `lax.while_loop` that `OuterLoop` runs (`JaxIntegState`): `y`, step size, time, counters, termination reason | |
-| certificate | the test that a run has reached steady state (`conv_normal`): the tight or loose `longdy` branch, the photo-flux gate, the geometry and element-budget terms, and not frozen at `dt_min` | |
+| certificate | the test that a run has reached steady state (`conv_normal`): the tight or loose `longdy` branch, the photo-flux gate, the geometry and element-budget terms, the column-drift term when `drift_tol` is finite (off by default: no gas column above `drift_mix_floor` may change by more than `drift_tol` if the run went on as long again), and not frozen at `dt_min` | |
 
 Master-facing classes and methods keep their names: `Atm`, `Output`, `ReadRate`, `InitialAbun`, `Ros2JAX`, `naming_solver`,
 `load_TPK`, `f_mu_dz`, and the containers `var`, `atm`, `para`.

@@ -106,6 +106,7 @@ def test_slope_min_keys_set_the_loose_certificate(key, value, kzz, longdydt):
         Hp=jnp.full(nz, 1.0e7),
         geom_ok=jnp.bool_(True),
         budget_ok=jnp.bool_(True),
+        drift_proj=jnp.float64(0.0),
         keep_prev_run=jnp.int32(0),
     )
     default = bool(conv_normal(s, load_config("default"))[0])

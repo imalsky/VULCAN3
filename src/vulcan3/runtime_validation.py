@@ -190,6 +190,7 @@ _FINITE_POSITIVE = (
     "rtol",
     "geom_conv_tol",
     "element_budget_tol",
+    "drift_tol",
     "slope_min_hp_frac",
     "slope_min_cap",
     "slope_min_floor",
@@ -237,11 +238,14 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     # A NaN fails no `<= 0` test; gravity is G*Mp/Rp**2.
     for key in _FINITE_POSITIVE:
         v = float(getattr(cfg, key))
-        # element_budget_tol .inf switches the budget term off (open columns).
-        off = key == "element_budget_tol" and v == math.inf
+        # element_budget_tol .inf switches the budget term off (open columns); drift_tol .inf is its default.
+        off = key in ("element_budget_tol", "drift_tol") and v == math.inf
         if not ((math.isfinite(v) or off) and v > 0.0):
             errors.append(f"{key}={v} must be finite and > 0.")
     errors.extend(_validate_slope_min(cfg))
+    floor = float(cfg.drift_mix_floor)
+    if not 0.0 < floor < 1.0:
+        errors.append(f"drift_mix_floor={floor:g} must be a fraction of the gas column in (0, 1).")
     # An inverted window runs on to an empty photolysis grid.
     if not float(cfg.photo_lambda_min) < float(cfg.photo_lambda_max):
         errors.append(

@@ -203,6 +203,12 @@ geom_conv_tol: 1.0e-3
 # boundary fluxes and bottom or fix_species pins count as drift; for such a
 # column, .inf switches the term off.
 element_budget_tol: 1.0e-2
+# Certificate term with no VULCAN 2 counterpart, off by default: end only if no
+# gas column would change by more than drift_tol (relative) if the run went on
+# as long again, at the rate since the look-back state. Gases below
+# drift_mix_floor of the gas column are not counted. .inf switches it off.
+drift_tol: .inf
+drift_mix_floor: 1.0e-8
 # The pinned HD189 example's [] (cfg_examples/vulcan_cfg_HD189.py:148).
 conver_ignore: []
 photo_switch_longdydt_thresh: 1.0e-06

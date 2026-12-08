@@ -127,6 +127,9 @@ Convergence and certificate
   `W39b.yaml:171`; added in `46313d1`, 0.9.0). Reason: `loss_eps` bounds only the
   per-step change of the atom sum (`op.py:2480-2495`), so a slow drain passes it; a
   W39b column certified having lost 21% of its sulfur ("Stage repair and element budget").
+- Column-drift term C37 (`drift_tol`, off by default; `drift_mix_floor` 1e-8). Reason: the long-dy look-back spans
+  at most `conv_step` states, so a slow trend passes it; the water-world K2-18b column certified while its DMS column
+  still rose 12% ("Certificates").
 - Tangent term C22 (`OuterLoop.run_jvp` only). Reason: `jax.jvp(runner)` from a
   warm start stops at `count_min` with the tangent unrelaxed (AD/FD corr 0.33).
 - `conver_ignore`: parity configs ship `[]`, as upstream's HD189 example
@@ -451,6 +454,7 @@ Port defects fixed back to parity, and JAX-only additions
 | C23 | JAX-only | unweighted per-step loss only (`op.py:2485-2490`) | `budget_ok_next` + `real_terminate`; `test_element_budget_certificate.py`; vulcan-forward seeds `budget_ref`/`budget_err` per theta | see "Stage repair and element budget" |
 | C24 | port defect | `fix_y` snapshot before the relaxation (`op.py:871-873` before `:898-902`) | `activate_fix_species` before the `conden_branch` cond; `test_conden_fix_species_pin_matches_master` | H2O_l_s column max cell relerr 1.0 -> 5.2e-15; 0 shipped |
 | C34 | JAX-only | NH3 pin level from the one-step test `y >= n_0 * sat_mix` (`op.py:882-889`) | `activate_fix_species`: `nh3_conden_top` for NH3 under `use_relax`; `test_fix_species_level.py` | Jupiter NH3 at 0.097 bar 0.77 dex between two certified states -> one; `Jupiter.yaml` only |
+| C37 | JAX-only | `stop()` on chemistry and flux only (`op.py:1056-1085`) | `drift_proj` in `_loop_body`, read by `_certified` and `certificate_failures`; `test_column_drift_certificate.py`; off at `drift_tol: .inf` (not traced) | none by default (HD189 bitwise); see "Certificates" |
 
 B. Found in upstream, kept at parity
 
@@ -749,7 +753,7 @@ only within a block, so on imposed large dt its relative residual blows up where
 
 ## Certificates
 
-C21 (geometry) and C22 (tangent); C23 is in "Stage repair and element budget".
+C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair and element budget".
 
 - C21: HD209 photo-off certifies at 192 steps with mu 26.30% off what its ymix implies; tightening the chemistry alone
   leaves 6.6%. With the term: tol 1e-4 303 steps / 5.0e-5 from a cadence-1 reference, 1e-3 297 / 3.1e-3, 1e-2 252 /
@@ -762,6 +766,16 @@ C21 (geometry) and C22 (tangent); C23 is in "Stage repair and element budget".
 - The AD-build `dt_max` 1e5 s cap lives in jwst-transit-authority's `AD_BUILD_OVERRIDES`: on the planner's WASP-39 b
   eclipse column caps 1e4..3e6 certify at corr 0.9976 against FD and agree to >= 0.999995; uncapped it does not certify.
   A cap on the cold solve (W39b 1363 -> 2487 steps, spectrum up to 6.23 ppm) was decided against.
+- C37: the largest |N_now - N_lookback| / N_now * t / (t - t_lookback) over gas columns N holding at least
+  `drift_mix_floor` of the gas column (outside `conver_ignore`), against the long-dy look-back slot: the change if the
+  run went on as long again. On the end states of the shipped runs at `drift_tol` 0.05, floor 1e-8 [M, daw, look-back
+  slot, `scratch/drift_cert/`]: HD189, HD209, W39b, K2-18b and Earth below 1%, Jupiter about 2% (N2, CO, HCN, C2H6),
+  so none would end later (inferred: not rerun with the term on). Without the floor, trace radicals trip 1%: Earth
+  CH3NH2 +100% (3e-10), CH2NH +144% (1e-14); W39b C3H2 -6.5% (5e-18). The water-world K2-18b column fails at its
+  certificate (69,780 steps: C3H4 +128%, C6H6 +70%, DMS +59%, CH4 -7%) and still at 104,698 steps (C3H4 +82%, DMS
+  +29%, CH4 +12%). The projection matched a continued run: +17% DMS predicted over 1.6e13 s, +12% measured. Other
+  horizons fail: a full-column mixing time is too short to catch the water world, and a boundary gas's column over
+  its influx gives 4.5e21 s for Jupiter's H2O. Off by default.
 
 ## Adjoint record
 

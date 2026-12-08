@@ -145,6 +145,8 @@ def build_statics(integ: OuterLoop, var: types.SimpleNamespace, atm: types.Simpl
         geom_conv_tol=float(integ._cfg.geom_conv_tol),
         element_budget_tol=float(integ._cfg.element_budget_tol),
         budget_ref_atom=integ._atom_order.index("H"),
+        drift_tol=float(integ._cfg.drift_tol),
+        drift_mix_floor=float(integ._cfg.drift_mix_floor),
         mtol_conv=float(integ._cfg.mtol_conv),
         conver_ignore_mask=jnp.asarray(conver_ignore_np),
         condense_zero_conv_mask=jnp.asarray(cond_zero_conv_np),

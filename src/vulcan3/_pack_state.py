@@ -99,6 +99,8 @@ def _initial_conv_carry(integ: OuterLoop, rs: RunState) -> dict[str, jnp.ndarray
         ),
         "budget_err": jnp.zeros((integ._compo_arr.shape[1],), dtype=jnp.float64),
         "budget_drift": jnp.zeros((integ._compo_arr.shape[1],), dtype=jnp.float64),
+        "drift_proj": jnp.float64(0.0),
+        "drift_where": jnp.int32(0),
     }
 
 

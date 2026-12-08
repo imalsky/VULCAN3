@@ -128,6 +128,8 @@ class JaxIntegState(NamedTuple):
     budget_ref: jnp.ndarray  # (n_atoms,) t=0 operator-weighted atom column on the t=0 grid: the budget denominator
     budget_err: jnp.ndarray  # (n_atoms,) accumulated per-step column change / budget_ref, each step on its own grid
     budget_drift: jnp.ndarray  # (n_atoms,) budget_err relative to H: the certificate's budget operand
+    drift_proj: jnp.ndarray  # () float64, largest projected relative gas-column change; 0 with drift_tol off
+    drift_where: jnp.ndarray  # () int32, species index of drift_proj
 
     # Post-condensation fixed-species state.
     fix_species_started: jnp.ndarray  # () bool
@@ -235,6 +237,8 @@ class _Statics(NamedTuple):
     geom_conv_tol: float  # certificate: max relative move of the refreshed geometry
     element_budget_tol: float  # certificate: max cumulative column element drift
     budget_ref_atom: int  # column of compo_arr the budget is measured against (H)
+    drift_tol: float  # certificate: max projected relative gas-column change; inf = off
+    drift_mix_floor: float  # gases below this fraction of the gas column are not counted in the drift term
     mtol_conv: float
     conver_ignore_mask: jnp.ndarray  # (ni,) bool, species to drop from longdy
     condense_zero_conv_mask: jnp.ndarray  # (nz, ni) bool, non_gas_sp columns
@@ -325,12 +329,12 @@ _CONV_RING_FIELDS = ("y_time_ring", "t_time_ring")
 
 _EVO_RING_FIELDS = ("y_evo", "t_evo")
 
-# Certificate-only lane fields: the convergence ring, its two statistics and the cell it points at. They steer
-# predicates, never the arithmetic, so their tangents are dead. The lockstep batch drops them on its own; the queue's
-# refill `cond` rewrites lane state and keeps them (D tangent copies of the conv_step-slot ring per lane), so
-# `runner_queue` zeroes them at its lane step. Every primal and every live tangent stays bitwise. `_make_jvp_step`
+# Certificate-only lane fields: the convergence ring, its two statistics, the cell it points at and the drift term.
+# They steer predicates, never the arithmetic, so their tangents are dead. The lockstep batch drops them on its own;
+# the queue's refill `cond` rewrites lane state and keeps them (D tangent copies of the conv_step-slot ring per lane),
+# so `runner_queue` zeroes them at its lane step. Every primal and every live tangent stays bitwise. `_make_jvp_step`
 # (run_jvp) is untouched: its certificate reads the ring tangent.
-_QUEUE_STOP_FIELDS = (*_CONV_RING_FIELDS, "longdy", "longdydt", "where_varies_most")
+_QUEUE_STOP_FIELDS = (*_CONV_RING_FIELDS, "longdy", "longdydt", "where_varies_most", "drift_proj")
 
 # vmap axis name of the batched runner. `body_fn_batch` / `body_fn` psum over
 # it to build the lane-uniform predicates their photo / refresh conds need.

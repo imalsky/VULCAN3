@@ -8,6 +8,7 @@ Public names: `conv_normal`, `certificate_failures`. Rules: notes "Certificates"
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import jax.numpy as jnp
@@ -79,21 +80,29 @@ def _convergence_ok(s: JaxIntegState, c: _Statics | Config) -> jnp.ndarray:
 
 
 def _certified(s: JaxIntegState, c: _Statics | Config) -> jnp.ndarray:
-    """`_convergence_ok` AND the geometry and element-budget terms.
+    """`_convergence_ok` AND the geometry, element-budget and column-drift terms.
 
     `geom_ok` / `budget_ok` are written by the body on the candidate step (see there): the refreshed geometry agreed
-    with the composition, and the column kept its elements since t=0. A column idling at `dt_min` is not one, though its
-    state does not move and its longdy can read 0.
+    with the composition, and the column kept its elements since t=0. `drift_proj` stays 0 with `drift_tol` off. A
+    column idling at `dt_min` is not one, though its state does not move and its longdy can read 0.
     """
-    return _convergence_ok(s, c) & s.geom_ok & s.budget_ok & jnp.logical_not(_frozen(s))
+    return _convergence_ok(s, c) & s.geom_ok & s.budget_ok & _drift_held(s, c) & jnp.logical_not(_frozen(s))
+
+
+def _drift_held(s: JaxIntegState, c: _Statics | Config) -> jnp.ndarray | bool:
+    """Column-drift term; True, and not traced, with `drift_tol` off (.inf)."""
+    if not math.isfinite(float(c.drift_tol)):
+        return True
+    held: jnp.ndarray = s.drift_proj < jnp.float64(c.drift_tol)
+    return held
 
 
 def conv_normal(final: JaxIntegState, cfg: Config) -> tuple[jnp.ndarray, jnp.ndarray]:
     """Return the runner's convergence certificate on a carry, e.g. its exit state.
 
     The terms `real_terminate` ends a run on, read with `cfg`'s thresholds:
-    tight OR loose branch, the photo-flux gate, and the geometry and
-    element-budget terms, and not frozen at `dt_min`. Not its ready gate,
+    tight OR loose branch, the photo-flux gate, the geometry,
+    element-budget and column-drift terms, and not frozen at `dt_min`. Not its ready gate,
     hybrid-phase gate or non-finite exit; a forward-mode caller ANDs in `run_jvp`'s tangent
     certificate itself. On a finished non-hybrid run `ok` is
     `termination_reason == 1`: the body sets `geom_ok` / `budget_ok` only on
@@ -157,6 +166,11 @@ def certificate_failures(
     i = int(np.argmax(drift))
     if not drift[i] < float(cfg.element_budget_tol):
         out.append((f"element budget {atom_order[i]}/H", float(drift[i]), float(cfg.element_budget_tol)))
+    if not bool(_drift_held(final, cfg)):
+        from .chem_funs import NETWORK
+
+        name = NETWORK.species[int(final.drift_where)]
+        out.append((f"column drift {name}", float(final.drift_proj), float(cfg.drift_tol)))
     if bool(_frozen(final)):
         out.append(("trial repeats at dt_min", float(final.keep_prev_run), float(_FROZEN_REPEATS)))
     if not out and not bool(final.geom_ok):
@@ -237,8 +251,8 @@ def conv_jax(
     y_ring: jnp.ndarray,
     ring_idx: jnp.ndarray,
     y_slot: jnp.ndarray,
-) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
-    """(longdy, longdydt, ratio) against the `lookback_index` slot.
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+    """(longdy, longdydt, ratio, y_lookback, t_lookback) against the `lookback_index` slot.
 
     `s` carries this step's time ring. The y lookback reads `y_ring` with
     this step's slot overlaid: the written ring's values, also when
@@ -249,20 +263,22 @@ def conv_jax(
     longdy ≈ |y/n_0| ~ O(1); the `ready` gate prevents acting on it.
     """
     indx = lookback_index(statics, s, accept_count_after)
+    y_lookback = jnp.where(indx == ring_idx, y_slot, y_ring[indx])
 
     longdy_new, ratio = _longdy_reduce(
         s.y,
         s.ymix,
-        jnp.where(indx == ring_idx, y_slot, y_ring[indx]),
+        y_lookback,
         s.pv.n_0,
         atol=statics.atol,
         mtol_conv=statics.mtol_conv,
         ignore_mask=statics.conver_ignore_mask[None, :],
         condense_mask=statics.condense_zero_conv_mask,
     )
-    dt_lookback = jnp.maximum(s.t - s.t_time_ring[indx], UNDERFLOW_DENOM)
+    t_lookback = s.t_time_ring[indx]
+    dt_lookback = jnp.maximum(s.t - t_lookback, UNDERFLOW_DENOM)
     longdydt_new = longdy_new / dt_lookback
-    return longdy_new, longdydt_new, ratio
+    return longdy_new, longdydt_new, ratio, y_lookback, t_lookback
 
 
 def two_branch(statics: _Statics, longdy: jnp.ndarray, longdydt: jnp.ndarray, slope_min: jnp.ndarray) -> jnp.ndarray:

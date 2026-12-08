@@ -15,6 +15,7 @@ Moving an array operation moves the program.
 from __future__ import annotations
 
 import functools
+import math
 from typing import TYPE_CHECKING, NamedTuple
 
 import jax
@@ -550,7 +551,7 @@ def body_fn(
     # pre-write ring after the in-place write made XLA:CPU copy the whole (conv_step, nz, ni) ring twice an iteration
     # (notes "Efficiency program"). Batched (`defer_ring`) it is the pre-write ring; the overlay gives the same values.
     s_for_conv = s._replace(y=y_next, ymix=ymix_next, t=t_next, t_time_ring=t_time_ring_new)
-    longdy_new_val, longdydt_new_val, where_varies_most_new = conv_jax(
+    longdy_new_val, longdydt_new_val, where_varies_most_new, y_lookback, t_lookback = conv_jax(
         statics,
         s_for_conv,
         accept_count_next,
@@ -582,6 +583,30 @@ def body_fn(
     budget_err_next = s.budget_err + jnp.where(s.budget_ref == 0.0, 0.0, budget_dcol / budget_ref_safe)
     budget_drift_next = (1.0 + budget_err_next) / (1.0 + budget_err_next[statics.budget_ref_atom]) - 1.0
     budget_ok_next = candidate & (jnp.max(jnp.abs(budget_drift_next)) < jnp.float64(statics.element_budget_tol))
+
+    # Column drift (drift_tol; off at .inf, and then not traced): each counted gas column's change since the look-back
+    # state, as a fraction of its column now, projected over the time already run. It is the change if the run went
+    # on as long again at today's rate. Counted: gases holding at least drift_mix_floor of the gas column, outside
+    # conver_ignore. Both columns use this step's grid (s.dz). An unfilled look-back slot or one that spans no time
+    # gives inf, which fails the term.
+    drift_proj_next, drift_where_next = s.drift_proj, s.drift_where
+    if math.isfinite(statics.drift_tol):
+        col_now = jnp.sum(y_next * s.dz[:, None], axis=0)
+        col_then = jnp.sum(y_lookback * s.dz[:, None], axis=0)
+        gas_col = jnp.sum(jnp.where(env.gas_indx_mask, col_now, 0.0))
+        counted = (
+            env.gas_indx_mask
+            & ~statics.conver_ignore_mask
+            & (col_now > 0.0)
+            & (col_now >= jnp.float64(statics.drift_mix_floor) * gas_col)
+        )
+        span = t_next - t_lookback
+        valid = (t_lookback > 0.0) & (span > 0.0)
+        rel = jnp.where(counted, jnp.abs(col_now - col_then), 0.0) / jnp.where(counted, col_now, 1.0)
+        proj = jnp.where(counted, rel * (t_next / jnp.where(valid, span, 1.0)), 0.0)
+        drift_new = jnp.where(valid, jnp.max(proj), jnp.inf)
+        drift_proj_next = jnp.where(do_accept, drift_new, s.drift_proj)
+        drift_where_next = jnp.where(do_accept, jnp.argmax(proj).astype(jnp.int32), s.drift_where)
 
     # Hybrid vm_mol phase flip: when phase 0 (upwind) ends by convergence, runtime or step count, switch to central
     # difference, reset the convergence trackers and extend the budget (the hybrid_central_steps keys). Priority as
@@ -676,6 +701,8 @@ def body_fn(
         budget_err=budget_err_next,
         budget_drift=budget_drift_next,
         budget_ok=budget_ok_next,
+        drift_proj=drift_proj_next,
+        drift_where=drift_where_next,
         hybrid_use_vm=hybrid_use_vm_next,
         count_min_dyn=count_min_dyn_next,
         count_max_dyn=count_max_dyn_next,
