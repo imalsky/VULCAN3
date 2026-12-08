@@ -583,8 +583,11 @@ intentional_divergences:
       cumulative column drift of each element relative to H must stay under
       the tolerance; `loss_eps` bounds only the per-step change, and a W39b
       column certified having lost 21% of its sulfur. An open column sets
-      `element_budget_tol: .inf`. Notes "Parity ledger", C21 and C23.
-    recorded_in: src/vulcan3/_loop_body.py::_refresh_geometry, body_fn; src/vulcan3/_convergence.py::_certified; tests/test_geometry_certificate.py; tests/test_element_budget_certificate.py
+      `element_budget_tol: .inf`. Column drift (`drift_tol`, off by default): no gas column above
+      `drift_mix_floor` may change by more than the tolerance if the run went on as long again; a
+      water-world K2-18b column certified while its DMS column still rose 12%. Notes "Parity ledger",
+      C21, C23 and C37.
+    recorded_in: src/vulcan3/_loop_body.py::_refresh_geometry, body_fn; src/vulcan3/_convergence.py::_certified; tests/test_geometry_certificate.py; tests/test_element_budget_certificate.py; tests/test_column_drift_certificate.py
 
 # ---------------------------------------------------------------------------
 # Explicitly NOT in this release.

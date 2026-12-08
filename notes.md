@@ -129,7 +129,8 @@ Convergence and certificate
   W39b column certified having lost 21% of its sulfur ("Stage repair and element budget").
 - Column-drift term C37 (`drift_tol`, off by default; `drift_mix_floor` 1e-8). Reason: the long-dy look-back spans
   at most `conv_step` states, so a slow trend passes it; the water-world K2-18b column certified while its DMS column
-  still rose 12% ("Certificates").
+  still rose 12%. DMS (5e-10) is below the default floor: a run that needs it watched sets the floor at or below
+  5e-10 ("Certificates").
 - Tangent term C22 (`OuterLoop.run_jvp` only). Reason: `jax.jvp(runner)` from a
   warm start stops at `count_min` with the tangent unrelaxed (AD/FD corr 0.33).
 - `conver_ignore`: parity configs ship `[]`, as upstream's HD189 example
@@ -772,9 +773,10 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   slot, `scratch/drift_cert/`]: HD189, HD209, W39b, K2-18b and Earth below 1%, Jupiter about 2% (N2, CO, HCN, C2H6).
   Rerun with the term on, all six end on the certificate at their shipped step counts (Jupiter 0.023 at the end,
   C2H4). Without the floor, trace radicals trip 1%: Earth
-  CH3NH2 +100% (3e-10), CH2NH +144% (1e-14); W39b C3H2 -6.5% (5e-18). The water-world K2-18b column fails at its
-  certificate (69,780 steps: C3H4 +128%, C6H6 +70%, DMS +59%, CH4 -7%) and still at 104,698 steps (C3H4 +82%, DMS
-  +29%, CH4 +12%). The projection matched a continued run: +17% DMS predicted over 1.6e13 s, +12% measured. Other
+  CH3NH2 +100% (3e-10), CH2NH +144% (1e-14); W39b C3H2 -6.5% (5e-18). The water-world K2-18b column would fail at
+  its certificate (69,780 steps: C3H4 +128%, C6H6 +70%, CH4 -7%; DMS +59% at 5e-10, counted with a floor <= 5e-10)
+  and still at 104,698 steps (C3H4 +82%, CH4 +12%, DMS +29%) [I, from the saved rings; not run with the term
+  on]. The projection matched a continued run: +17% DMS predicted over 1.6e13 s, +12% measured. Other
   horizons fail: a full-column mixing time is too short to catch the water world, and a boundary gas's column over
   its influx gives 4.5e21 s for Jupiter's H2O. Off by default.
 
