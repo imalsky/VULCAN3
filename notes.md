@@ -1106,10 +1106,16 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   surface, 2e-3 at layer 17), which is not tested. In scratch, with the first-order solution scaled to the gas total
   of the second-order one before the difference (the error of the mixing ratios), the run certifies at 37,601 steps (t
   6.99e13 s, median dt 8.9e8 s), but its column is not the certified one: DMS +31%, C6H6 +52%, CH4 +7%, CO -7%, S8
-  -16%; which of the two is nearer steady state is not established (inconclusive). The certified column is itself
-  still moving: at the slopes of its last 500 states the DMS column (5.76e16 cm^-2, +629 cm^-2 s^-1) rises 17% and the
-  C6H6 column (9.8e22 cm^-2) 21% over the 1.6e13 s between the two stop times, while CH4 (-2%), CO (+3%) and S8 (0%)
-  do not account for their differences. A DMS column of 1.4e7 s of its flux makes growth against flux a weak test for
+  -16%; which of the two is nearer steady state is not established (inconclusive). At equal model time (5.40e13 s,
+  certificate unable to stop the run) the mixing-ratio estimate gives DMS +7.7%, CH4 +14.8%, C2H6 +84% in 20,151 steps
+  [M, daw]. The certified column is itself still moving [M, daw]: continued to 6.99e13 s (104,698 steps, longdy
+  0.029) DMS +11.9%, CH3SH +9.2%, C6H6 +10.9%, CH4 -3.3%, CO +1.7%. It is not step-converged either: `dt_max` 4.5e8 s
+  at equal time (128,677 steps) gives DMS -7.5%, CH4 -5.8%, C6H6 -17.9%, C2H6 -21.4%. The daw rerun of the certified
+  case agrees with the laptop to 0.6% except S8 (22%), the noise floor. Exponentially fitted (Scharfetter-Gummel)
+  transport, scratch: equal time 60,800 steps, DMS -4.3%, C2H6 +34%, zero gas cells 192 against 1,194; certifies at
+  64,395 steps; with the mixing-ratio estimate 11,499 steps at equal time but DMS +5.2%, CH4 +22%; at 10x without the
+  wave it certifies falsely (22,931 steps, CH4 column growing at 73% of its flux) [M, daw, `scratch/k2_s3photo/`].
+  A DMS column of 1.4e7 s of its flux makes growth against flux a weak test for
   DMS. Photolysis every step certifies at 71,093 steps with the DMS column 0.9% lower and CH4 1.0% higher. Upwind
   molecular diffusion ends on a 100,000-step cap at t 1.6e13 s, the CH4 column growing at 34% of its flux.
   The pin (`fix_pfix_idx`) holds H2O and S8 below layer 18 (0.024 bar); above it S8 gas is supersaturated (1.6e-10
@@ -1425,7 +1431,7 @@ packaged default's load) and is never refused.
 ## Do not retry
 
 - Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].
-- Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M].
+- Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M]. A restart that carries the pin (t past `stop_conden_time`, the certified H2O and S8 below layer 18) certifies from the certified column in 5,820 steps (DMS -3%), but from a perturbed one keeps the perturbation: CH4 x1.1 and x2 end with 0.99 and 1.00 of it left, a smooth 2x on all gases with CH4 +79%, DMS -59% [M, laptop, `scratch/k2_s3photo/warm_test.py`]; a learned start would become the answer.
 - Water-world K2-18b at 1x, to cut the 69,780 steps (numbers in "Earth and K2-18b"): photolysis every step (71,093 steps, same column to 1%) and upwind molecular diffusion (`use_vm_mol`: 100,000-step cap at t 1.6e13 s, uncertified).
 - Removing `retry_exhausted` from `_decide_step`: primals stay bitwise, but `run_jvp` on HD189 photo on moves (tangent_longdy 0.00184703606 in the 9th digit, |change in dy|/y at most 9.5e-12 above ymix 1e-14) [M]; any change to the step's program can do this to a tangent.
 - A host callback to raise `DtMinFrozenError` under an outer jit: the program never enters JAX's persistent cache [M, CPU, jit(eval_batch) at 1 lane: compile 80-83 s on every process, no file; without it 147 s writing 1.39 GB, then a hit in 31 s].
