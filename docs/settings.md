@@ -1,11 +1,15 @@
 # Settings
 
 Run settings are config keys: `configs/default.yaml` lists them, and `config.py` and `runtime_validation.py` hold the refusals.
+A config file is complete, as VULCAN 2's `vulcan_cfg.py` is: it states every key, and `load_config` refuses a file that omits one.
+No key has a default value. For a new case, copy `default.yaml` (the HD 189733 b case) and change what differs. Three keys
+are functions of others and may be left out: `dt_max` (`runtime` times 1e-5, at most 1e15 s), `photo_switch_longdy_thresh`
+(10 times `yconv_min`) and `para_anaTP` (`para_warm`).
 A flag (a key whose `default.yaml` value is true or false) also takes 0 or 1, as VULCAN 2's `== True` reads it, and loads as a
 bool; any other value is refused.
 These environment variables are read once in the process, and a bad value is refused. The first three must be set before the
 first `import vulcan3`; `cli_main` re-execs once to match a config, the Python API does not. When one of them
-replaces a value that the loaded config file names (not the packaged `default.yaml`), `load_config` logs a WARNING
+replaces a value that the loaded config file names (any config but the one named `default`), `load_config` logs a WARNING
 naming both values; the run uses the variable's.
 
 | Variable | Values | Default | Meaning |

@@ -65,10 +65,8 @@ abundance = sys.argv[4]
 os.chdir(root)
 
 # The network is import-frozen: set $VULCAN3_* from the config's own keys
-# (over default.yaml, as load_config reads it) BEFORE importing vulcan3 so a
-# non-default network is parsed.
-raw = {**yaml.safe_load((root / "configs" / "default.yaml").read_text()),
-       **yaml.safe_load((root / "configs" / f"{config_name}.yaml").read_text())}
+# BEFORE importing vulcan3 so a non-default network is parsed.
+raw = yaml.safe_load((root / "configs" / f"{config_name}.yaml").read_text())
 os.environ["VULCAN3_NETWORK"] = raw["network"]
 os.environ["VULCAN3_ATOM_LIST"] = ",".join(raw["atom_list"])
 os.environ["VULCAN3_COM_FILE"] = raw["com_file"]
@@ -601,8 +599,7 @@ import yaml
 
 root, config_name, element_rtol, scale = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3]), sys.argv[4] == "1"
 os.chdir(root)
-raw = {**yaml.safe_load((root / "configs" / "default.yaml").read_text()),
-       **yaml.safe_load((root / "configs" / f"{config_name}.yaml").read_text())}
+raw = yaml.safe_load((root / "configs" / f"{config_name}.yaml").read_text())
 os.environ["VULCAN3_NETWORK"] = raw["network"]
 os.environ["VULCAN3_ATOM_LIST"] = ",".join(raw["atom_list"])
 os.environ["VULCAN3_COM_FILE"] = raw["com_file"]
@@ -672,9 +669,7 @@ print("SEQUESTER_PROBE_OK")
 
 # Every shipped config the EQ seed starts; Earth's const_mix start never reads the elemental vector.
 _EQ_CONFIGS = sorted(
-    p.stem
-    for p in (PACKAGE_ROOT / "configs").glob("*.yaml")
-    if yaml.safe_load(p.read_text()).get("ini_mix", "EQ") == "EQ"
+    p.stem for p in (PACKAGE_ROOT / "configs").glob("*.yaml") if yaml.safe_load(p.read_text())["ini_mix"] == "EQ"
 )
 
 

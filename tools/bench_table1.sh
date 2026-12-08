@@ -105,9 +105,10 @@ printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN2.0" "$m_real" "$m_user" "
 # VULCAN-JAX 3.0, fresh subprocess + empty XLA cache (Table 1's protocol)
 J="$OUT/jax_$P"; mkdir -p "$J"
 # One chunk: the CLI otherwise syncs and prints every print_prog_num steps,
-# and Table 1 times the uninterrupted loop. A config that sets no knob is
-# the empty mapping `{}` (HD189.yaml); the appended key replaces it.
-{ sed '/^{}$/d' "$JAX_REPO/src/vulcan3/configs/$P.yaml"; echo "print_prog_num: 1000000000"; } > "$J/$P.yaml"
+# and Table 1 times the uninterrupted loop. A config file states every key
+# once, so the key is replaced in place.
+sed -E 's/^print_prog_num:.*/print_prog_num: 1000000000/' "$JAX_REPO/src/vulcan3/configs/$P.yaml" > "$J/$P.yaml"
+grep -q '^print_prog_num: 1000000000$' "$J/$P.yaml" || { echo "ABORT: $P.yaml has no print_prog_num line to replace." >&2; exit 1; }
 read -r j_real j_user j_sys < <(cd "$J" && \
   JAX_COMPILATION_CACHE_DIR="$J/xlacache" \
   VULCAN3_NETWORK="$JAX_REPO/src/vulcan3/$NETWORK" \

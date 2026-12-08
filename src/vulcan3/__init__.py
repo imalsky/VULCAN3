@@ -36,7 +36,7 @@ __all__ = [
 
 
 def make_config(**overrides: Any) -> Config:
-    """Load the default config with user overrides (alias for ``load_config``).
+    """Load ``default.yaml`` (the HD 189733 b case) with user overrides: ``load_config("default", **overrides)``.
 
     Example::
 

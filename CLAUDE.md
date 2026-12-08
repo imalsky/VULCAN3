@@ -135,10 +135,15 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 
 - `integ(rs)` (`OuterLoop.__call__`) takes a fresh `RunState` only. `integ(rs, chunk=N)` (the CLI's path) runs the same
   loop through `runner_chunk` and must stay bitwise equal to it; never give `runner` a chunk carry leaf.
-- A config file overlays `default.yaml`, and `default.yaml` is `default_config()`: a fix applied to the named configs
-  only silently changes every API user's run. Add every key you remove from `default.yaml` to `config._REMOVED_KEYS`
-  (refused with a remedy, also by `vulcan3.validate_overrides`). Master's display-only keys (`config._IGNORED_KEYS`)
-  warn and are dropped from a file; an override dict refuses them.
+- A config file is complete, as VULCAN 2's `vulcan_cfg.py` is: it states every key of `default.yaml`, and `load_config`
+  refuses a file that omits one. Never fill a missing key from another file, a defaults dict or a value in the code:
+  a defaults file merged under a user's file is a fallback (root `CLAUDE.md` "Error fast"), and it gave a case another
+  planet's values with no message (notes "Do not retry"). Only the keys of `config._DERIVED` may be left out.
+  `default.yaml` is the HD 189733 b case, the template and the key list, and it is `default_config()` and
+  `make_config()`: a new key goes into every shipped file in the same commit (`tests/test_config.py` checks the key
+  sets). Add every key you remove to `config._REMOVED_KEYS` (refused with a remedy, also by
+  `vulcan3.validate_overrides`). Master's display-only keys (`config._IGNORED_KEYS`) warn and are dropped from a file;
+  an override dict refuses them.
 - `make_config(...)` overrides need all three wirings: `_cfg_overlay` (setup), `OuterLoop(..., cfg=)` (runner),
   `Output(cfg=)` (output).
 - Setup never writes a config knob (`state._cfg_overlay` discards the write). The runner builds any setting derived in

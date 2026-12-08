@@ -257,7 +257,7 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     # The retry budget is inert (notes "Parity ledger"): master's only give-up is dt_min. Another value, or a chain
     # that outlasts the budget, would force-accept a failed step above the floor.
     if float(cfg.batch_max_retries) != _RETRY_BUDGET:
-        errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}: remove the key.")
+        errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
     dt_start = max(dt_max, float(cfg.dttry))
     dt_var_min = float(cfg.dt_var_min)
     if not (0.0 < dt_var_min and dt_start * dt_var_min**_RETRY_BUDGET < dt_min):
@@ -325,7 +325,7 @@ def _validate_slope_min(cfg: Config) -> list[str]:
         if math.isfinite(v) and v > bound:
             errors.append(
                 f"{key}={v:g} s^-1 is above {bound:g}, 10x its shipped value: so loose a slope test lets a column that "
-                f"has not settled count as converged. Set {key} <= {bound:g} or remove it."
+                f"has not settled count as converged. Set {key} <= {bound:g}."
             )
     return errors
 
@@ -520,7 +520,7 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
     """
     none_lists = [key for key in _LIST_KNOBS if getattr(cfg, key) is None]
     if none_lists:
-        raise RuntimeConfigError(f"{none_lists} are None: set an empty list or mapping, or drop the keys.")
+        raise RuntimeConfigError(f"{none_lists} are None: set an empty list or mapping.")
     errors: list[str] = []
     species = set(chem_funs.spec_list)
 

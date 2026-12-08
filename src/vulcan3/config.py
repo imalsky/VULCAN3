@@ -5,9 +5,10 @@ package (``vulcan3/configs/*.yaml``) and are overridable by a ``./configs/``
 directory in the current working directory (CWD-first), so a run can be tuned
 locally without editing packaged files.
 
-``load_config(name_or_path, **overrides)`` returns a ``Config`` read over the
-packaged ``default.yaml``; ``default_config()`` is the cached process-wide
-default, read at the first ``import vulcan3``.
+A config file is complete: ``load_config(name_or_path, **overrides)`` refuses a
+file that omits a key, and never fills one from another file. The packaged
+``default.yaml`` (HD 189733 b) is the template for a new case and the list of
+keys; ``default_config()`` loads it once, at the first ``import vulcan3``.
 """
 
 from __future__ import annotations
@@ -104,8 +105,8 @@ REPAIR_ABS_FLOOR = 1.0e-11
 # threshold is 10 * yconv_min (op.py:819).
 _DT_MAX_RUNTIME_FRAC = 1e-5
 _PHOTO_SWITCH_LONGDY_FACTOR = 10.0
-# Values that are functions of other knobs. Authored YAML omits them; an
-# explicit YAML/override value always wins (they are only filled when absent).
+# Values that are functions of other knobs, as VULCAN 2's vulcan_cfg.py writes them (`dt_max = runtime*1e-5`).
+# A file may leave them out; a value in the file or an override wins. These three are the only keys a file may omit.
 _DERIVED: tuple[tuple[str, Callable[[dict[str, Any]], Any]], ...] = (
     ("dt_max", lambda d: min(d["runtime"] * _DT_MAX_RUNTIME_FRAC, DT_MAX_S)),
     ("photo_switch_longdy_thresh", lambda d: d["yconv_min"] * _PHOTO_SWITCH_LONGDY_FACTOR),
@@ -187,22 +188,33 @@ _ELEMENT_RATIO_KEY = re.compile(r"[A-Z][a-z]?_H")
 
 @functools.cache
 def _known_config_keys() -> frozenset[str]:
-    """Canonical set of accepted config keys.
+    """Return the accepted config keys: the template's, which every file states, and the derived ones.
 
-    Sourced from the *packaged* ``default.yaml`` (the maintained superset, since
-    every shipped config is a subset of its keys) plus the derived keys that
-    authored YAML omits but a resolved/dumped config carries. Read raw (not via
-    ``load_config``) so building the schema cannot recurse through validation.
+    Read raw (not via ``load_config``) so building the key list cannot recurse through validation.
     """
-    return frozenset(_packaged_defaults()) | {name for name, _ in _DERIVED}
+    return frozenset(_packaged_template()) | {name for name, _ in _DERIVED}
 
 
 @functools.cache
-def _packaged_defaults() -> dict[str, Any]:
-    """Return the packaged ``default.yaml``, read raw once: the value of every knob a config file omits."""
+def _packaged_template() -> dict[str, Any]:
+    """Return the packaged ``default.yaml``, read raw once.
+
+    It is the list of keys a config file states and the type of each flag. It is never a source of values for
+    another file.
+    """
     pkg = resources.files("vulcan3").joinpath("configs", "default.yaml")
-    defaults: dict[str, Any] = yaml.load(pkg.read_text(), Loader=_StrictLoader)
-    return defaults
+    template: dict[str, Any] = yaml.load(pkg.read_text(), Loader=_StrictLoader)
+    return template
+
+
+def _refuse_missing_keys(raw: dict[str, Any], source: str) -> None:
+    """Refuse a config file that omits a key of the template: no key takes a value the file does not state."""
+    missing = sorted(set(_packaged_template()) - set(raw))
+    if missing:
+        raise ValueError(
+            f"{source}: omits config key(s) {missing}. A config file states every key; none has a default value. "
+            "Copy the key(s) from vulcan3/configs/default.yaml, the template, and set them for this case."
+        )
 
 
 def _validate_keys(d: dict[str, Any], source: str) -> list[str]:
@@ -298,31 +310,30 @@ def _same_frozen_value(key: str, named: Any, selected: Any) -> bool:
     return bool(Path(resolve_data_path(str(named))).resolve() == Path(resolve_data_path(str(selected))).resolve())
 
 
-def _apply_frozen_env(d: dict[str, Any], raw: dict[str, Any], source: str) -> None:
-    """Overlay the import-frozen knobs from ``$VULCAN3_*`` (env wins).
+def _apply_frozen_env(d: dict[str, Any], source: str, *, chosen_by_caller: bool) -> None:
+    """Replace the import-frozen knobs with ``$VULCAN3_*`` (env wins).
 
-    Log a warning for each knob the config file `raw` names with another value. The packaged ``default.yaml`` is not
-    a choice the caller made, so its load (``default_config()`` at the first import) logs nothing.
+    Log a warning for each knob the config file names with another value. The packaged ``default.yaml`` is not a
+    choice the caller made, so its load (``default_config()`` at the first import) logs nothing.
     """
-    named_by_file = raw != _packaged_defaults()
     for key, env in _FROZEN_ENV.items():
         val = _settings.frozen_override(env)
         if val is None:
             continue
         selected = [s for s in val.split(",") if s] if key == "atom_list" else val
-        if named_by_file and key in raw and not _same_frozen_value(key, raw[key], selected):
+        if chosen_by_caller and not _same_frozen_value(key, d[key], selected):
             logger.warning(
-                "%s names %s %r; $%s selects %r, which this process runs.", source, key, raw[key], env, selected
+                "%s names %s %r; $%s selects %r, which this process runs.", source, key, d[key], env, selected
             )
         d[key] = selected
 
 
 def _coerce_flags(d: dict[str, Any], source: str) -> None:
-    """Load each flag (a knob whose default.yaml value is a bool) as a bool: VULCAN 2 tests `== True`, so 1 is on.
+    """Load each flag (a knob that is a bool in the template) as a bool: VULCAN 2 tests `== True`, so 1 is on.
 
     Setup tests `is True` and the runner truthiness, so a flag left as an int would take both branches.
     """
-    for key, default in _packaged_defaults().items():
+    for key, default in _packaged_template().items():
         if isinstance(default, bool) and key in d and not isinstance(d[key], bool):
             value = d[key]
             if not (isinstance(value, (numbers.Integral, np.bool_)) and value in (0, 1)):
@@ -341,13 +352,14 @@ def _resolve_derived(d: dict[str, Any]) -> None:
 
 
 def load_config(name_or_path: str | os.PathLike = "default", /, **overrides: Any) -> Config:
-    """Load a YAML config, apply env + caller overrides, resolve derived values.
+    """Load a complete YAML config, apply env + caller overrides, resolve derived values.
 
     Parameters
     ----------
     name_or_path : str or os.PathLike
         A bare name (``"default"``, ``"W39b"``; resolved CWD-first then
-        packaged) or an explicit path to a ``.yaml`` file.
+        packaged) or an explicit path to a ``.yaml`` file. The file states every
+        key of the packaged ``default.yaml``; only the derived keys may be left out.
     **overrides : Any
         Attribute overrides applied after the YAML (and after the frozen-env
         fold), before derived resolution.
@@ -360,20 +372,22 @@ def load_config(name_or_path: str | os.PathLike = "default", /, **overrides: Any
     Raises
     ------
     ValueError
-        If the file does not parse to a mapping, or a flag is neither a bool nor 0 / 1.
+        If the file does not parse to a mapping, omits a key, names a removed or unknown key, or a flag is neither a
+        bool nor 0 / 1.
     """
     raw = yaml.load(_read_text(name_or_path), Loader=_StrictLoader)
     if not isinstance(raw, dict):
         raise ValueError(  # noqa: TRY004 (a bad file, not a bad argument)
             f"config {name_or_path!r} did not parse to a mapping."
         )
-    # A config file overlays default.yaml: a knob it omits takes that value.
-    d: dict[str, Any] = {**copy.deepcopy(_packaged_defaults()), **raw}
-    _apply_frozen_env(d, raw, f"config {name_or_path!r}")
+    source = f"config {name_or_path!r}"
+    _refuse_missing_keys(raw, source)
+    d: dict[str, Any] = dict(raw)
+    _apply_frozen_env(d, source, chosen_by_caller=raw != _packaged_template())
     d.update(overrides)
-    for key in _validate_keys(d, f"config {name_or_path!r}"):
+    for key in _validate_keys(d, source):
         del d[key]
-    _coerce_flags(d, f"config {name_or_path!r}")
+    _coerce_flags(d, source)
     _resolve_derived(d)
     return Config(**d)
 
@@ -410,7 +424,7 @@ def dump_config(cfg: Config, path: str | os.PathLike) -> None:
 
 @functools.cache
 def default_config() -> Config:
-    """Return the process-wide default Config (loaded once from ``configs/default.yaml``).
+    """Return the process-wide default Config (loaded once from ``configs/default.yaml``, the HD 189733 b case).
 
     Resolves the import-frozen knobs, folding any ``$VULCAN3_*`` overrides,
     at the first ``import vulcan3``. Cached: the same object is returned every

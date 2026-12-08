@@ -1148,8 +1148,9 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
 - Frozen knobs (`docs/settings.md`): on a cfg that differs (`state._frozen_mismatch`; a byte-identical
   file copy matches) `with_pre_loop_setup` raises; the CLI's re-exec guard is `$VULCAN3_CLI_RELAUNCHED`.
   A variable that replaces what a loaded config file names logs a WARNING (a log line: consumers' pytest errors on warnings).
-- A named config sets only the knobs that differ from `default.yaml`, plus its star (`r_star`, `orbit_radius`,
-  `sflux_file`), which every case states: `HD189.yaml` holds only those three, at `default.yaml`'s values.
+- A config file is complete: it states all 144 keys of `default.yaml`, and `load_config` refuses a file that omits one
+  (only the three `config._DERIVED` keys may be left out). `default.yaml` is the HD 189733 b case, the template and
+  the key list; `HD189.yaml` states the same values.
   `<X>_H` is accepted for any symbol of the composition table. Validation resolves assets
   with `resolve_data_path` (cwd first, then package data), as the run does.
 - `runner_chunk` is the runner's while_loop with `& (accept_count < target)`, target a
@@ -1433,6 +1434,7 @@ packaged default's load) and is never refused.
 
 ## Do not retry
 
+- A config file that states only what differs from `default.yaml`, with the loader filling the rest: a case that omitted a key ran with HD 189733 b's value and no message, and only the three star keys were checked by a consumer. The change to complete files left all 14 resolved configs (8 shipped, 6 of the sulfur survey) equal, key by key and type by type [M, laptop].
 - Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].
 - Water-world K2-18b at 1x, to shorten the slow approach to steady state: a restart from a saved column (the table start skips the cold trap, H2O 8.7e-3 at 1e-3 bar against 2.4e-3, and it reaches only 1.2e9 s in 20,000 steps) or a CH4-seeded start (stalls near 3e7 s at the top) [M]. A restart that carries the pin (t past `stop_conden_time`, the certified H2O and S8 below layer 18) certifies from the certified column in 5,820 steps (DMS -3%), but from a perturbed one keeps the perturbation: CH4 x1.1 and x2 end with 0.99 and 1.00 of it left, a smooth 2x on all gases with CH4 +79%, DMS -59% [M, laptop, `scratch/k2_s3photo/warm_test.py`]; a learned start would become the answer.
 - Water-world K2-18b at 1x, to cut the 69,780 steps (numbers in "Earth and K2-18b"): photolysis every step (71,093 steps, same column to 1%) and upwind molecular diffusion (`use_vm_mol`: 100,000-step cap at t 1.6e13 s, uncertified).

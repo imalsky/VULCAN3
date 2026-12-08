@@ -6,20 +6,27 @@ env-frozen knobs, caller overrides and the dt_max cap.
 
 from __future__ import annotations
 
-import textwrap
-
 import pytest
 import yaml
 
+from vulcan3._paths import PACKAGE_ROOT
 from vulcan3.atm_setup import surface_gravity
 from vulcan3.config import (
     _DT_MAX_RUNTIME_FRAC,
+    _ELEMENT_RATIO_KEY,
     DT_MAX_S,
     Config,
     default_config,
     load_config,
     validate_overrides,
 )
+
+
+def _complete_yaml(**changes) -> str:
+    """Return the text of a complete config: the template's keys, with `changes` (a None value removes its key)."""
+    stated = {**yaml.safe_load((PACKAGE_ROOT / "configs" / "default.yaml").read_text()), **changes}
+    return yaml.safe_dump({key: value for key, value in stated.items() if value is not None or key not in changes})
+
 
 # Surface gravity (cm/s^2) each shipped config must reproduce via g = G*Mp/Rp^2.
 _EXPECTED_GS = {
@@ -43,8 +50,6 @@ def test_expected_gs_covers_every_shipped_config():
     `_EXPECTED_GS` is hand-maintained; without this check a new
     `configs/*.yaml` would go untested by every parametrized test below.
     """
-    from vulcan3._paths import PACKAGE_ROOT
-
     shipped = {p.stem for p in (PACKAGE_ROOT / "configs").glob("*.yaml")}
     assert shipped == set(_EXPECTED_GS), (
         "shipped configs and _EXPECTED_GS disagree: "
@@ -77,11 +82,27 @@ def test_shipped_config_loads_and_resolves(name):
     )
     assert cfg.element_budget_tol <= 1e-2 or (open_column and cfg.element_budget_tol == float("inf")), name
 
-    # Every case names its own star, so a caller can tell a stated star from default.yaml's.
-    from vulcan3._paths import PACKAGE_ROOT
+    # Every shipped file is complete: the template's keys, plus `<X>_H` for an element the template does not carry.
+    stated = set(yaml.safe_load((PACKAGE_ROOT / "configs" / f"{name}.yaml").read_text()))
+    template = set(yaml.safe_load((PACKAGE_ROOT / "configs" / "default.yaml").read_text()))
+    assert template <= stated, f"{name} omits {sorted(template - stated)}"
+    assert all(_ELEMENT_RATIO_KEY.fullmatch(key) for key in stated - template), sorted(stated - template)
 
-    stated = yaml.safe_load((PACKAGE_ROOT / "configs" / f"{name}.yaml").read_text())
-    assert {"r_star", "orbit_radius", "sflux_file"} <= set(stated), name
+
+def test_a_file_that_omits_a_key_is_refused(tmp_path):
+    """No key takes a value the file does not state: a file one key short is refused by name, and so is a short file."""
+    short = tmp_path / "short.yaml"
+    short.write_text(_complete_yaml(step_size_safety=None))
+    with pytest.raises(ValueError, match=r"omits config key\(s\) \['step_size_safety'\].*default\.yaml, the template"):
+        load_config(short)
+    # An override does not stand in for the key the file omits.
+    with pytest.raises(ValueError, match=r"omits config key\(s\) \['step_size_safety'\]"):
+        load_config(short, step_size_safety=0.9)
+    short.write_text("nz: 100\n")
+    with pytest.raises(ValueError, match=r"omits config key\(s\)"):
+        load_config(short)
+    # HD189.yaml is the template's case, stated in full.
+    assert vars(load_config("HD189")) == vars(load_config("default"))
 
 
 def test_overrides_win_over_yaml_and_derived():
@@ -101,7 +122,7 @@ def test_flags_given_as_0_or_1_load_as_booleans(tmp_path):
     VULCAN 2 tests `== True`, so 1 is on; setup tests `is True`.
     """
     path = tmp_path / "flags.yaml"
-    path.write_text("use_ion: 1\nuse_photo: 0\n")
+    path.write_text(_complete_yaml(use_ion=1, use_photo=0))
     for cfg in (load_config(path), load_config("default", use_ion=1, use_photo=0)):
         assert cfg.use_ion is True
         assert cfg.use_photo is False
@@ -120,18 +141,8 @@ def test_cwd_configs_override(tmp_path, monkeypatch):
     cfgdir.mkdir()
     # Asserts only that the CWD file is preferred and parsed.
     (cfgdir / "mine.yaml").write_text(
-        textwrap.dedent(
-            """
-            runtime: 5.0e19
-            yconv_min: 0.2
-            save_evo_frq: 7
-            para_warm: [1, 2, 3]
-            count_max: 1e4
-            network: thermo/NCHO_photo_network.txt
-            atom_list: [H, O, C, N]
-            com_file: thermo/all_compose.txt
-            """
-        )
+        _complete_yaml(runtime=5.0e19, yconv_min=0.2, save_evo_frq=7, para_warm=[1, 2, 3], count_max=None)
+        + "count_max: 1e4\n"
     )
     monkeypatch.chdir(tmp_path)
     cfg = load_config("mine")
@@ -160,12 +171,7 @@ def test_loader_refuses_bad_input(tmp_path, monkeypatch):
         validate_overrides({"gs": 2140.0})
     cfgdir = tmp_path / "configs"
     cfgdir.mkdir()
-    base = (
-        "runtime: 1e22\ndt_min: 1e-14\nyconv_min: 0.1\nsave_evo_frq: 10\n"
-        "para_warm: [1.0]\ncount_max: 30000\n"
-        "network: thermo/NCHO_photo_network.txt\n"
-        "atom_list: [H, O, C, N]\ncom_file: thermo/all_compose.txt\n"
-    )
+    base = _complete_yaml(runtime=None, dt_min=None) + "runtime: 1e22\ndt_min: 1e-14\n"
     (cfgdir / "typo.yaml").write_text(base + "nz_typo: 100\n")
     (cfgdir / "dup.yaml").write_text("nz: 100\nnz: 150\n")
     (cfgdir / "sci.yaml").write_text(base)
@@ -177,9 +183,6 @@ def test_loader_refuses_bad_input(tmp_path, monkeypatch):
     cfg = load_config("sci")
     assert isinstance(cfg.runtime, float)
     assert cfg.runtime == 1e22
-    # A knob the file omits takes default.yaml's value (the runner reads
-    # step_size_safety directly).
-    assert cfg.step_size_safety == load_config("default").step_size_safety
     assert isinstance(cfg.dt_min, float)
     assert cfg.dt_min == 1e-14
 

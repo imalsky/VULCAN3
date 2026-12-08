@@ -1,4 +1,6 @@
-# VULCAN3 configuration (default).
+# VULCAN3 configuration (default): HD 189733 b, the VULCAN 2 parity case, and the
+# template for a new case. A config file is complete: it states every key, and
+# vulcan3 refuses a file that omits one. Copy this file and change what differs.
 # Authored surface: edit values here (or a CWD ./configs/default.yaml override).
 # Derived at load time (see config._DERIVED), do NOT add here:
 #   dt_max = min(runtime*1e-5, 1e15), photo_switch_longdy_thresh = yconv_min*10,

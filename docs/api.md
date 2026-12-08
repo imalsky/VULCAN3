@@ -32,9 +32,9 @@ One row per name in `vulcan3.__all__`.
 | `RunState` | `class RunState(NamedTuple):` | Umbrella pytree carrying every input the runner reads. |
 | `__version__` | `__version__ = "<version>"` in `_version.py`, a string | The package version. |
 | `conv_normal` | `def conv_normal(final: JaxIntegState, cfg: Config) -> tuple[jnp.ndarray, jnp.ndarray]:` | Return the runner's convergence certificate on a carry, e.g. its exit state. |
-| `default_config` | `def default_config() -> Config:` | Return the process-wide default Config (loaded once from `configs/default.yaml`). |
-| `load_config` | `def load_config(name_or_path: str \| os.PathLike = "default", /, **overrides: Any) -> Config:` | Load a YAML config, apply env + caller overrides, resolve derived values. |
-| `make_config` | `def make_config(**overrides: Any) -> Config:` | Load the default config with user overrides (alias for `load_config`). |
+| `default_config` | `def default_config() -> Config:` | Return the process-wide default Config (loaded once from `configs/default.yaml`, the HD 189733 b case). |
+| `load_config` | `def load_config(name_or_path: str \| os.PathLike = "default", /, **overrides: Any) -> Config:` | Load a complete YAML config, apply env + caller overrides, resolve derived values. |
+| `make_config` | `def make_config(**overrides: Any) -> Config:` | Load `default.yaml` (the HD 189733 b case) with user overrides: `load_config("default", **overrides)`. |
 | `raise_if_frozen` | `def raise_if_frozen(termination_reason: np.ndarray \| jnp.ndarray, error_ratio: np.ndarray \| jnp.ndarray \| None = None, *, rtol: float \| None = None) -> None:` | Raise `DtMinFrozenError` if any column stopped frozen at `dt_min`. |
 | `validate_overrides` | `def validate_overrides(overrides: dict[str, Any]) -> dict[str, Any]:` | Refuse removed or unknown keys in an override dict, and return it with each flag as `load_config` loads it. |
 
