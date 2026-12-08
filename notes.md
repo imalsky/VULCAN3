@@ -769,8 +769,9 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
 - C37: the largest |N_now - N_lookback| / N_now * t / (t - t_lookback) over gas columns N holding at least
   `drift_mix_floor` of the gas column (outside `conver_ignore`), against the long-dy look-back slot: the change if the
   run went on as long again. On the end states of the shipped runs at `drift_tol` 0.05, floor 1e-8 [M, daw, look-back
-  slot, `scratch/drift_cert/`]: HD189, HD209, W39b, K2-18b and Earth below 1%, Jupiter about 2% (N2, CO, HCN, C2H6),
-  so none would end later (inferred: not rerun with the term on). Without the floor, trace radicals trip 1%: Earth
+  slot, `scratch/drift_cert/`]: HD189, HD209, W39b, K2-18b and Earth below 1%, Jupiter about 2% (N2, CO, HCN, C2H6).
+  Rerun with the term on, all six end on the certificate at their shipped step counts (Jupiter 0.023 at the end,
+  C2H4). Without the floor, trace radicals trip 1%: Earth
   CH3NH2 +100% (3e-10), CH2NH +144% (1e-14); W39b C3H2 -6.5% (5e-18). The water-world K2-18b column fails at its
   certificate (69,780 steps: C3H4 +128%, C6H6 +70%, DMS +59%, CH4 -7%) and still at 104,698 steps (C3H4 +82%, DMS
   +29%, CH4 +12%). The projection matched a continued run: +17% DMS predicted over 1.6e13 s, +12% measured. Other
