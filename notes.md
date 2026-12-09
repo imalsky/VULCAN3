@@ -10,12 +10,15 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 
 ## Current state
 
-- 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
+- 0.21.0 (on `main`, not released): 0.20.0 with four breaking changes. A config file states every key (`load_config`
+  refuses one that omits a key, and a derived key set to null); a network needs its `NASA9/` folder beside it;
+  `audit_adjoint_scope` and `runstate_from_store` take the run's config; `kzz_profile_jax` needs the parameters its
+  profile reads. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
   `sequestered_frac` in place of `O_sequestered_frac`, the bottom-up equilibrium seed and the C35 boundary rows. 0.19.0
   (`32c6a95`, tag `v0.19.0`): the public names the consumers import, the step-control and electron-balance fixes and
   the open-column refusal. Tags `v0.17.0`, `v0.18.0` (`760d96c`, the rename plus the W39b baseline merge),
   `w39b-baseline-v2`. Releases before 0.18.0 were `vulcan-jax`. Releases are on TestPyPI, not on PyPI [I].
-- vulcan-forward and vulcan-retrieval floor `vulcan3>=0.20.0`; jwst-transit-authority floors 0.19.0 and pins its own
+- vulcan-forward and vulcan-retrieval floor `vulcan3>=0.21.0`; jwst-transit-authority floors 0.19.0 and pins its own
   commit. The eight private aliases 0.19.0 kept for consumers released on 0.18.0 are gone in 0.20.0. Production: vulcan-retrieval's WASP-39b on NAS GH200s (2025 SNCHO file, ni 93; v5
   ran the 2021 file, ni 89; `ffi`, grouped RHS).
 - Step-count gates (`tests/test_step_count_gates.py`, full tier): HD189 1495, HD209 1206, W39b 1084 on x86-64 and
