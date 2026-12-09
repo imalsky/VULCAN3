@@ -347,14 +347,14 @@ def _validate_diffusion_flags(cfg: Config) -> list[str]:
     if not bool(cfg.use_moldiff):
         errors.extend(
             f"{key}=True needs use_moldiff=True: with molecular diffusion off the option does nothing. Set "
-            f"use_moldiff=True or drop {key}."
+            f"use_moldiff=True or {key}=False."
             for key in ("use_vm_mol", "use_settling")
             if bool(getattr(cfg, key))
         )
     if bool(cfg.use_hybrid_vm_mol) and not bool(cfg.use_vm_mol):
         errors.append(
             "use_hybrid_vm_mol=True needs use_vm_mol=True: the hybrid scheme switches the upwind velocity, which is "
-            "off. Set use_vm_mol=True or drop use_hybrid_vm_mol."
+            "off. Set use_vm_mol=True or use_hybrid_vm_mol=False."
         )
     return errors
 
