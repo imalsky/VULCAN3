@@ -183,10 +183,10 @@ def kzz_profile_jax(
     kzz_prof: str,
     pico_int: np.ndarray | jnp.ndarray,
     *,
-    K_deep: float | jnp.ndarray = 0.0,
-    K_max: float | jnp.ndarray = 0.0,
-    K_p_lev: float | jnp.ndarray = 0.0,
-    const_Kzz: float | jnp.ndarray = 0.0,
+    K_deep: float | jnp.ndarray | None = None,
+    K_max: float | jnp.ndarray | None = None,
+    K_p_lev: float | jnp.ndarray | None = None,
+    const_Kzz: float | jnp.ndarray | None = None,
 ) -> jnp.ndarray:
     """Analytic eddy-diffusion profile Kzz(P) at interior interfaces (cm^2/s).
 
@@ -194,8 +194,8 @@ def kzz_profile_jax(
     dyne/cm^2). Single source for the ``const``/``JM16``/``Pfunc`` branches of
     :func:`load_TPK`, in ``jnp`` so the profile is differentiable w.r.t. its
     parameters and the grid (the ``file`` profile has no closed form and lives
-    in :func:`load_TPK`). Each branch reads only its own parameter; a missing
-    required knob must fail loud at the call site, not be defaulted here.
+    in :func:`load_TPK`). Each branch reads only its own parameters and refuses
+    a call that leaves one out.
 
     Parameters
     ----------
@@ -221,26 +221,33 @@ def kzz_profile_jax(
     ------
     ValueError
         If `kzz_prof` is not one of the three.
+    TypeError
+        If a parameter the profile reads is not given.
     """
+    reads = {
+        "const": {"const_Kzz": const_Kzz},
+        "JM16": {"K_deep": K_deep},
+        "Pfunc": {"K_max": K_max, "K_p_lev": K_p_lev},
+    }
+    if kzz_prof not in reads:
+        raise ValueError(
+            f'\n"Kzz_prof"={kzz_prof!r} cannot be recognized.\n'
+            f'Assign it as "file", "const", "JM16" or "Pfunc" in the config.'
+        )
+    missing = [name for name, value in reads[kzz_prof].items() if value is None]
+    if missing:
+        raise TypeError(f"kzz_profile_jax({kzz_prof!r}) needs {missing}: pass the config's values.")
     # jnp.asarray (not float()) keeps the parameters tracer-safe for AD;
     # bit-identical for the production Python-float call path.
     pico_int = jnp.asarray(pico_int, dtype=jnp.float64)
-    K_deep = jnp.asarray(K_deep, dtype=jnp.float64)
-    K_max = jnp.asarray(K_max, dtype=jnp.float64)
-    K_p_lev = jnp.asarray(K_p_lev, dtype=jnp.float64)
-    const_Kzz = jnp.asarray(const_Kzz, dtype=jnp.float64)
+    knob = {name: jnp.asarray(value, dtype=jnp.float64) for name, value in reads[kzz_prof].items()}
     if kzz_prof == "const":
-        return jnp.zeros_like(pico_int) + const_Kzz
+        return jnp.zeros_like(pico_int) + knob["const_Kzz"]
     if kzz_prof == "JM16":
         # Moses+2016 fit, build_atm.py:414 (1e-3 converts dyne/cm^2 to mbar).
-        return jnp.maximum(K_deep, 1e5 * (300.0 / (pico_int * 1e-3)) ** 0.5)
-    if kzz_prof == "Pfunc":
-        # Tsai+2020 fit, build_atm.py:417.
-        return jnp.maximum(K_max, K_max * (K_p_lev * BAR_CGS / pico_int) ** 0.4)
-    raise ValueError(
-        f'\n"Kzz_prof"={kzz_prof!r} cannot be recognized.\n'
-        f'Assign it as "file", "const", "JM16" or "Pfunc" in the config.'
-    )
+        return jnp.maximum(knob["K_deep"], 1e5 * (300.0 / (pico_int * 1e-3)) ** 0.5)
+    # Tsai+2020 fit, build_atm.py:417.
+    return jnp.maximum(knob["K_max"], knob["K_max"] * (knob["K_p_lev"] * BAR_CGS / pico_int) ** 0.4)
 
 
 def _interp_descending_or_ascending(

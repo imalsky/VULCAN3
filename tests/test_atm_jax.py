@@ -251,3 +251,5 @@ def test_kzz_profile_jax_differentiates():
     tangent = jax.jvp(total, (jnp.float64(1e6),), (jnp.float64(1.0),))[1]
     assert np.isfinite(float(tangent))
     assert float(tangent) != 0.0
+    with pytest.raises(TypeError, match=r"needs \['K_deep'\]"):  # a profile's own parameter has no default
+        atm_setup.kzz_profile_jax("JM16", pico_int, K_max=1e10)
