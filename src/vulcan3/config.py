@@ -344,8 +344,10 @@ def _coerce_flags(d: dict[str, Any], source: str) -> None:
 def _resolve_derived(d: dict[str, Any]) -> None:
     """Fill derived values (only when absent) and normalize a couple of types."""
     for key, fn in _DERIVED:
-        if d.get(key) is None:
+        if key not in d:
             d[key] = fn(d)
+        elif d[key] is None:
+            raise ValueError(f"config key {key!r} is null: state a value, or leave the key out so it is derived.")
     if d.get("count_max") is not None:
         # Accept scientific-notation literals (e.g. 1e4) as an integer step cap.
         d["count_max"] = int(d["count_max"])

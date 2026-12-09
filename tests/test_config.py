@@ -113,6 +113,8 @@ def test_overrides_win_over_yaml_and_derived():
     # An explicit derived key in the overrides is not clobbered.
     cfg2 = load_config("default", dt_max=123.0)
     assert cfg2.dt_max == 123.0
+    with pytest.raises(ValueError, match="'dt_max' is null"):  # a derived key is stated or left out, never null
+        load_config("default", dt_max=None)
     assert default_config() is default_config()  # cached singleton
 
 
