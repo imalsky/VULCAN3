@@ -1,7 +1,7 @@
 """YAML config loader (`vulcan3.config`).
 
 Covers derived-value resolution, gravity from Mp/Rp, the CWD-first override,
-env-frozen knobs, caller overrides and the dt_max cap.
+env-frozen knobs, caller overrides, the dt_max cap and the refusal of a file that omits a key.
 """
 
 from __future__ import annotations

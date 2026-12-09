@@ -88,7 +88,7 @@ def test_lowT_caps_fire_all_three():
     assert np.array_equal(k_out[mask], k_in[mask])
 
 
-# apply_remove_list
+# thermo_dir
 
 
 def test_a_network_with_no_nasa9_folder_beside_it_is_refused(tmp_path):
@@ -99,6 +99,9 @@ def test_a_network_with_no_nasa9_folder_beside_it_is_refused(tmp_path):
     network.write_text("")
     with pytest.raises(FileNotFoundError, match="no NASA9/ folder beside the network"):
         rates.thermo_dir(str(network))
+
+
+# apply_remove_list
 
 
 def test_remove_list_zeros_only_listed_indices():

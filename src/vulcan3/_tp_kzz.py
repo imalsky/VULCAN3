@@ -203,14 +203,14 @@ def kzz_profile_jax(
         ``const``, ``JM16`` or ``Pfunc``.
     pico_int : np.ndarray or jnp.ndarray [nz - 1]
         Interior interface pressure ``pico[1:-1]``, dyne/cm^2.
-    K_deep : float or jnp.ndarray, optional
-        ``JM16`` floor, cm^2/s.
-    K_max : float or jnp.ndarray, optional
-        ``Pfunc`` floor and scale, cm^2/s.
-    K_p_lev : float or jnp.ndarray, optional
-        ``Pfunc`` reference pressure, bar.
-    const_Kzz : float or jnp.ndarray, optional
-        ``const`` value, cm^2/s.
+    K_deep : float or jnp.ndarray or None, optional
+        ``JM16`` floor, cm^2/s. Required for ``JM16``.
+    K_max : float or jnp.ndarray or None, optional
+        ``Pfunc`` floor and scale, cm^2/s. Required for ``Pfunc``.
+    K_p_lev : float or jnp.ndarray or None, optional
+        ``Pfunc`` reference pressure, bar. Required for ``Pfunc``.
+    const_Kzz : float or jnp.ndarray or None, optional
+        ``const`` value, cm^2/s. Required for ``const``.
 
     Returns
     -------
@@ -246,7 +246,7 @@ def kzz_profile_jax(
     if kzz_prof == "JM16":
         # Moses+2016 fit, build_atm.py:414 (1e-3 converts dyne/cm^2 to mbar).
         return jnp.maximum(knob["K_deep"], 1e5 * (300.0 / (pico_int * 1e-3)) ** 0.5)
-    # Tsai+2020 fit, build_atm.py:417.
+    # Pfunc: Tsai+2020 fit, build_atm.py:417.
     return jnp.maximum(knob["K_max"], knob["K_max"] * (knob["K_p_lev"] * BAR_CGS / pico_int) ** 0.4)
 
 
