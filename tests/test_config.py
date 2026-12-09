@@ -211,6 +211,14 @@ def test_frozen_env_replacing_a_named_value_is_logged(monkeypatch, caplog):
     message = record.getMessage()
     assert "thermo/SNCHO_photo_network_2025.txt" in message, message
     assert "$VULCAN3_NETWORK selects 'thermo/NCHO_photo_network.txt'" in message, message
+    # A named config with the template's values is still the caller's choice.
+    monkeypatch.setenv("VULCAN3_NETWORK", "thermo/SNCHO_photo_network_2025.txt")
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="vulcan3.config"):
+        load_config("default")
+        assert caplog.records == []
+        load_config("HD189")
+    assert "config 'HD189' names network 'thermo/NCHO_photo_network.txt'" in caplog.records[0].getMessage()
 
 
 def test_photo_lambda_keys_clamp_the_stellar_span():

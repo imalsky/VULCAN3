@@ -385,7 +385,8 @@ def load_config(name_or_path: str | os.PathLike = "default", /, **overrides: Any
     source = f"config {name_or_path!r}"
     _refuse_missing_keys(raw, source)
     d: dict[str, Any] = dict(raw)
-    _apply_frozen_env(d, source, chosen_by_caller=raw != _packaged_template())
+    is_template = str(name_or_path) == "default" and raw == _packaged_template()
+    _apply_frozen_env(d, source, chosen_by_caller=not is_template)
     d.update(overrides)
     for key in _validate_keys(d, source):
         del d[key]
