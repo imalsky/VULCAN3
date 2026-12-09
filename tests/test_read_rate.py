@@ -91,6 +91,16 @@ def test_lowT_caps_fire_all_three():
 # apply_remove_list
 
 
+def test_a_network_with_no_nasa9_folder_beside_it_is_refused(tmp_path):
+    """The thermo data is the network's own: no other folder's NASA9 stands in for a missing one."""
+    import vulcan3.rates_jax as rates
+
+    network = tmp_path / "net.txt"
+    network.write_text("")
+    with pytest.raises(FileNotFoundError, match="no NASA9/ folder beside the network"):
+        rates.thermo_dir(str(network))
+
+
 def test_remove_list_zeros_only_listed_indices():
     """`apply_remove_list` zeros the indices in `remove_list` and nothing else, not even the paired partner."""
     import vulcan3.network as net_mod

@@ -15,7 +15,6 @@ Units: CGS throughout: T in K, pressure in dyn cm^-2, number density in cm^-3, l
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 import jax.numpy as jnp
@@ -27,6 +26,7 @@ from .gibbs import _NASA9_BRANCH_T, CORR, load_nasa9
 if TYPE_CHECKING:
     import types
     from collections.abc import Iterable
+    from pathlib import Path
 
     from .config import Config
     from .network import Network
@@ -68,7 +68,7 @@ _LOWT_CAP_CONST = (  # (rxn, T_max, k_cap)
 
 
 def thermo_dir(network_file: str) -> Path:
-    """`thermo/` beside the network file, else the packaged one.
+    """`thermo/` beside the network file.
 
     The rate build and the equilibrium seed read one NASA-9 table from one place.
 
@@ -81,11 +81,19 @@ def thermo_dir(network_file: str) -> Path:
     -------
     Path
         The directory holding ``NASA9/``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the network's folder holds no ``NASA9/``.
     """
     beside = resolve_data_path(network_file).parent
-    if (beside / "NASA9").exists():
-        return beside
-    return Path(__file__).resolve().parent / "thermo"
+    if not (beside / "NASA9").is_dir():
+        raise FileNotFoundError(
+            f"no NASA9/ folder beside the network {network_file!r} (looked in {beside}). "
+            "Keep the network in a thermo folder that holds its NASA9 data."
+        )
+    return beside
 
 
 def _arrhenius(a: jnp.ndarray, n: jnp.ndarray, E: jnp.ndarray, T: jnp.ndarray) -> jnp.ndarray:

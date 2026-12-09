@@ -577,6 +577,7 @@ def test_photo_off_seed_leaves_out_the_photolysis_only_species(tmp_path) -> None
     cut = next(i for i, line in enumerate(lines) if line.startswith("# photo"))
     stripped = tmp_path / "CHO_photo_network_lowT_no_photo.txt"
     stripped.write_text("".join(lines[:cut]))
+    (tmp_path / "NASA9").symlink_to(PACKAGE_ROOT / "thermo" / "NASA9")  # a network reads the NASA9 data beside it
 
     _run(_PHOTO_OFF_PROBE, PACKAGE_ROOT, tmp_path / "full.npz", full, "0")
     _run(_PHOTO_OFF_PROBE, PACKAGE_ROOT, tmp_path / "stripped.npz", stripped, "1")
