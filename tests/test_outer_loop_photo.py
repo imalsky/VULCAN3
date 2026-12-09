@@ -56,7 +56,7 @@ def test_photo_branch_matches_python_photo_path():
     # Path B: photo branch inside the JAX runner
     integ = outer_loop.OuterLoop(solver, output)
     integ.ensure_runner(var_B, data_atm)
-    rs_entry = runstate_from_store(var_B, data_atm, data_para)._replace(photo_static=rs.photo_static)
+    rs_entry = runstate_from_store(var_B, data_atm, data_para, vulcan_cfg)._replace(photo_static=rs.photo_static)
     init_state = integ.pack_state(rs_entry)
     photo_branch = _make_photo_branch(integ._photo_static)
     final_state = photo_branch(init_state)

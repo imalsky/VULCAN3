@@ -28,10 +28,11 @@ def test_runstate_round_trips_through_the_legacy_view(hd189_state):
     """`legacy_view` and `runstate_from_store` are inverses on the slots a run starts from."""
     import jax
 
+    from vulcan3.config import default_config
     from vulcan3.state import legacy_view, runstate_from_store
 
-    rs = runstate_from_store(hd189_state.var, hd189_state.atm, hd189_state.para)
-    back = runstate_from_store(*legacy_view(rs))
+    rs = runstate_from_store(hd189_state.var, hd189_state.atm, hd189_state.para, default_config())
+    back = runstate_from_store(*legacy_view(rs), default_config())
     for slot in ("atm", "step", "params", "atoms", "fix_species"):
         for a, b in zip(
             jax.tree_util.tree_leaves(getattr(rs, slot)), jax.tree_util.tree_leaves(getattr(back, slot)), strict=True
@@ -39,7 +40,7 @@ def test_runstate_round_trips_through_the_legacy_view(hd189_state):
             np.testing.assert_array_equal(np.asarray(a), np.asarray(b), err_msg=slot)
 
 
-def test_conversion_and_entry_points_refuse_what_they_cannot_honour(hd189_state, monkeypatch):
+def test_conversion_and_entry_points_refuse_what_they_cannot_honour(hd189_state):
     """Each refusal stands where a wrong input would become a silent zero, a wrong network or a NoneType call."""
     import copy
 
@@ -53,21 +54,19 @@ def test_conversion_and_entry_points_refuse_what_they_cannot_honour(hd189_state,
     from vulcan3.state import runstate_from_store
 
     var, atm, para = hd189_state.var, hd189_state.atm, hd189_state.para
-    rs = runstate_from_store(var, atm, para)
+    rs = runstate_from_store(var, atm, para, default_config())
 
     # A missing element total reads as a refusal, not 0, which `atom_loss` would then divide by.
     short = copy.copy(var)
     short.atom_ini = {k: v for k, v in var.atom_ini.items() if k != "H"}
     with pytest.raises(ValueError, match=r"var.atom_ini has no value for \['H'\]"):
-        runstate_from_store(short, atm, para)
+        runstate_from_store(short, atm, para, default_config())
 
     # The legacy view carries no fix_species pin, so a frozen run cannot come back through it.
-    monkeypatch.setattr(default_config(), "fix_species", ["H2O"])
     frozen = copy.copy(para)
     frozen.fix_species_start = True
     with pytest.raises(ValueError, match="has already frozen"):
-        runstate_from_store(var, atm, frozen)
-    monkeypatch.setattr(default_config(), "fix_species", [])
+        runstate_from_store(var, atm, frozen, load_config("default", fix_species=["H2O"]))
 
     # Rates of the frozen network must not be built with another network's thermo.
     with pytest.raises(ValueError, match="import-locked"):
@@ -94,7 +93,7 @@ def test_runstate_output_parameter_schema(hd189_state):
     vulcan_cfg = default_config()
     from vulcan3.state import runstate_from_store
 
-    rs = runstate_from_store(hd189_state.var, hd189_state.atm, hd189_state.para)
+    rs = runstate_from_store(hd189_state.var, hd189_state.atm, hd189_state.para, vulcan_cfg)
     _, _, param = legacy_io._synthesize_save_dicts(
         rs._replace(photo_static=getattr(hd189_state.solver, "_photo_static", None)),
         vulcan_cfg,

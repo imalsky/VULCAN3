@@ -443,7 +443,7 @@ def _atom_arr_to_dict(arr: np.ndarray, atom_order: tuple[str, ...]) -> dict[str,
 
 
 def runstate_from_store(
-    var: types.SimpleNamespace, atm: types.SimpleNamespace, para: types.SimpleNamespace
+    var: types.SimpleNamespace, atm: types.SimpleNamespace, para: types.SimpleNamespace, cfg: Config
 ) -> RunState:
     """Snapshot the full runner-input state of `(var, atm, para)`.
 
@@ -459,6 +459,8 @@ def runstate_from_store(
         Legacy atmosphere container.
     para : types.SimpleNamespace
         Legacy parameter container; counters it lacks read zero.
+    cfg : Config
+        The run's config: its atom list, `use_photo` and `fix_species` shape the state.
 
     Returns
     -------
@@ -470,8 +472,6 @@ def runstate_from_store(
     ValueError
         If `fix_species` has already frozen in `para`: the legacy view does not carry the pin.
     """
-    _cfg = default_config()
-
     atm_inputs, rate_inputs, photo_inputs = _inputs_from_store(var, atm)
 
     nz = int(atm.Tco.shape[0])
@@ -507,7 +507,7 @@ def runstate_from_store(
         termination_reason=int(getattr(para, "termination_reason", 0)),
     )
 
-    atom_order = tuple(a for a in _cfg.atom_list if a not in _cfg.loss_ex)
+    atom_order = tuple(a for a in cfg.atom_list if a not in cfg.loss_ex)
     atoms = AtomInputs(
         atom_order=atom_order,
         atom_ini=jnp.asarray(_atom_dict_to_arr(var.atom_ini, atom_order, "atom_ini")),
@@ -516,7 +516,7 @@ def runstate_from_store(
         atom_sum=jnp.asarray(_atom_dict_to_arr(var.atom_sum, atom_order, "atom_sum")),
     )
 
-    if bool(_cfg.use_photo):
+    if bool(cfg.use_photo):
         photo_runtime = PhotoRuntimeInputs(
             tau=jnp.asarray(var.tau, dtype=jnp.float64),
             aflux=jnp.asarray(var.aflux, dtype=jnp.float64),
@@ -527,7 +527,7 @@ def runstate_from_store(
     else:
         photo_runtime = None
 
-    fix_species_cfg = list(_cfg.fix_species)
+    fix_species_cfg = list(cfg.fix_species)
     if fix_species_cfg:
         fix_y_arr = np.zeros((len(fix_species_cfg), nz), dtype=np.float64)
         coldtrap = np.zeros((len(fix_species_cfg),), dtype=np.int32)
@@ -756,5 +756,5 @@ def _build_pre_loop_runstate_impl(cfg: Config) -> RunState:
     var.y_prev = np.asarray(var.y, dtype=np.float64).copy()
     var.atom_loss_prev = var.atom_loss.copy()
 
-    rs = runstate_from_store(var, atm, para)
+    rs = runstate_from_store(var, atm, para, cfg)
     return rs._replace(photo_static=photo_static_pytree)

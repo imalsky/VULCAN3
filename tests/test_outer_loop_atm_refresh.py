@@ -69,7 +69,7 @@ def main() -> None:
     # exercises update_mu_dz_jax + update_phi_esc_jax wiring without
     # depending on the photo branch / chem step.
     init_state = integ.pack_state(
-        runstate_from_store(data_var, data_atm, data_para)._replace(photo_static=rs.photo_static)
+        runstate_from_store(data_var, data_atm, data_para, vulcan_cfg)._replace(photo_static=rs.photo_static)
     )
     st = integ._refresh_static
     mu_B, g_B, Hp_B, dz_B, zco_B, dzi_B, Hpi_B = atm_refresh.update_mu_dz_jax(init_state.ymix, st)

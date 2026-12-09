@@ -56,7 +56,7 @@ def test_photo_tcross_rates():
     # The loop's branch on the same state, reading its T-dependent arrays off the carry.
     integ = outer_loop.OuterLoop(solver, op.Output())
     integ.ensure_runner(var_entry, atm)
-    rs_entry = runstate_from_store(var_entry, atm, para)._replace(photo_static=rs.photo_static)
+    rs_entry = runstate_from_store(var_entry, atm, para, vulcan_cfg)._replace(photo_static=rs.photo_static)
     final = _make_photo_branch(integ.photo_static)(integ.pack_state(rs_entry))
 
     assert np.any(np.asarray(integ.photo_static.branch_T_active))
