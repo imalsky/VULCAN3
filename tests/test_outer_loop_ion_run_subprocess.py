@@ -190,6 +190,7 @@ def test_ion_chemistry_end_to_end(tmp_path):
     # via the absolute $VULCAN3_NETWORK path below.
     ion_network = tmp_path / "NCHO_photo_ion_network.txt"
     ion_network.write_text(BASE_NETWORK.read_text().rstrip() + "\n" + ION_SECTION)
+    (tmp_path / "NASA9").symlink_to(BASE_NETWORK.parent / "NASA9")  # a network reads the NASA9 data beside it
 
     res = run_child(_CHILD, network=str(ion_network), label="ion activation")
     # Each stage must have reported, and the run must finish on PASS.
