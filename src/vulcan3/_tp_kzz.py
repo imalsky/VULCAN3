@@ -366,7 +366,7 @@ def load_TPK(cfg: Config, pco: np.ndarray, *, pico: np.ndarray) -> dict[str, np.
         T_file = table["Temp"]
         if max(p_file) < pco[0] or min(p_file) > pco[-1]:
             logger.warning(
-                "P_b and P_t assigned in the config are out of range of the input. Constant extension is used."
+                "P_b and P_t are outside the pressure range of %s: its end values are used beyond it.", cfg.atm_file
             )
         Tco = _interp_descending_or_ascending(
             pco,
