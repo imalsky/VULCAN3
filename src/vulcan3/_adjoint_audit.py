@@ -206,7 +206,7 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
     atm: AtmStatic,
     net: NetworkArrays,
     *,
-    cfg: Config | None = None,
+    cfg: Config,
     final_state: JaxIntegState | None = None,
     loss_fn: Callable[[jnp.ndarray], jnp.ndarray] | None = None,
     photo_recompute_k: Callable[[jnp.ndarray], jnp.ndarray] | None = None,
@@ -247,8 +247,8 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
         Atmosphere as fed to the body map, with the converged refresh fields spliced in.
     net : NetworkArrays
         Active network.
-    cfg : Config or None, optional
-        The run's config; None takes the process default (pass it for `make_config`-driven runs).
+    cfg : Config
+        The run's config.
     final_state : JaxIntegState or None, optional
         The converged carry: sharpens the conden/pin checks and enables the stale-geometry check.
     loss_fn : callable or None, optional
@@ -271,11 +271,6 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
         without `loss_fn`), `n_clip_dead_excluded` and `clip_dead_worst_defect`.
     """
     _check_body_dt(body_dt)
-    if cfg is None:
-        from .config import default_config
-
-        cfg = default_config()  # the runner's own default cfg surface
-
     findings = _adjoint_scope_findings(cfg, final_state, photo_recompute_k, body_terms)
 
     # Stale-geometry check: the body map must see the same refreshed fields
