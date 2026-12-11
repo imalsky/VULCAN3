@@ -57,7 +57,10 @@ mypy is a pre-commit hook and a CI step, at zero: the config names the five unan
 ## Efficiency program
 
 GH200 rows are the v2 production shape (W39b SNCHO, nz 62, ni 89); other rows name their host. Batched runs are not
-bitwise equal to solo runs (maintainer decision); the parity gates are solo runs and every change kept them.
+bitwise equal to solo runs (maintainer decision); the parity gates are solo runs and every change kept them. How far apart [M, GH200, 20 warm W39b
+survey jobs, vulcan-retrieval notes "Pipeline speed"]: a change of carry width moves step counts and the converged
+column as much as a pure roundoff patch of the step (4-5 of 20 counts equal, median 2% in some cell, no certificate
+flips); the same width twice is bitwise.
 
 | Mechanism | Default | Results | Measured gain |
 |---|---|---|---|
@@ -1491,7 +1494,7 @@ Adjoint and tangents
 - Reading a NaN batched tangent as a vmap or solver bug: it was `0 * inf` in the delta/longdy reductions.
 
 Steady state and the dt controller
-- Loosening the controller to cut steps (Gustafsson PI +10-17%, damped Shampine/RODAS estimate -26%, looser `mtol` -28%, upstream's `rtol=0.25` -26%): all "converge" 11-102% off the converged column from 8.7e-2 bar down; `rtol=0.5` and `safety=1.0` never converge.
+- Loosening the controller to cut steps (Gustafsson PI +10-17%, damped Shampine/RODAS estimate -26%, looser `mtol` -28%, upstream's `rtol=0.25` -26%): all "converge" 11-102% off the converged column from 8.7e-2 bar down; the filtered estimate on a WASP-39b survey column (rtol 0.2, nz 100 from 100 bar) takes 4-5x larger steps and ends on the 10000-step cap, against 1698 steps unfiltered [M, `scratch/bottleneck/`]; `rtol=0.5` and `safety=1.0` never converge.
 - Raising `dt_var_max` 2 -> 10 or `update_frq` 100 -> 1: HD189 stays at exactly 1495 steps.
 - Damped Newton or pseudo-transient continuation: dt -> inf already is Newton; relaxing rtol drives C/N/O drift to 0.3-2.1, then non-finite.
 - March-then-Newton: diverges in 11-19 steps even from 0.1% off converged.
