@@ -1519,6 +1519,12 @@ Linear solver and precision
 - Skipping the photolysis select at `_loop_body` line 93: it is fused with the freeze, so no pass goes, and it is wrong
   on retrying lanes: the flux reads the previous `dflux_u`, so 256 of 512 staggered jobs moved (y up to 1.3e-4).
 - Bitwise per-step rewrites not worth a change (daw, HD189, one core): the Jacobian projection's scatter-add as a `where` (Jacobian + projection 3.22 -> 2.98 ms of a 21 ms step), the dense placement from the transposed entries (no gain; also none on the daw GPU at 256 lanes: XLA picks layouts from the consumers), `(1 - w0) ** 0.5` as `sqrt` in the two-stream flux (0.32 vs 0.34 ms).
+- Fusing the Ros2 step work outside the factor, solves and photolysis [E from a GH200 kernel ledger of the pre-projection
+  code, 528 lanes; M on daw]: that work is about 19 of the 74 ms tick, so perfect fusion caps at about 1.29x; XLA-level
+  rewrites give about 1.00-1.02x, a CUDA Jacobian-assembly kernel 1.04-1.09x for 400-800 GPU-only lines, a whole-step
+  kernel at most 1.3x for thousands. At width 1 (the warm tail) factor and solves are 16.3 of the 19.4 ms tick, so no
+  fusion exceeds 1.19x there. The skinny atom-count GEMMs as left-to-right chains: roundoff (equal accepts on 512
+  jobs), 0.98-1.00x per tick. Files: `scratch/fusion/round4/`.
 
 Stage repair and certificates
 - The repair at dt >= 1e17 or `dt_max` uncapped: the correction tridiagonal is as singular as the stage system.
