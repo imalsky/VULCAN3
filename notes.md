@@ -749,6 +749,15 @@ only within a block, so on imposed large dt its relative residual blows up where
   the 50 bar -> 5e-9 bar column converges in 885 steps, every element within 5.4e-5; pinned upstream hits its 3000-step
   cap with S +32%, and its Kzz-capped twin "converges" at 5965 steps with S -21.5% (C23 rejects it 21x over). No shipped
   config has a >= 3000 K bottom cell.
+- The survey's 100 bar bottom reaches that regime (vulcan-retrieval notes "Design records", the chemistry bottom): a
+  TrES-4b column at Tint 700 K, Kzz 1e9 (4000-4432 K at 65-100 bar) ends at the 10000-step cap with S budget drift
+  +3.43 and bottom S/H 4.5x its start [M, daw CPU, `bc718ef`, `scratch/hot_columns/`]. The stage solves leave a
+  per-layer S defect of 1-54% of the layer's S at block condition numbers 8e17-9e19 (sparse LU and one refinement step
+  alike); the repair's H2S correction there reaches 3.6x the cell, H2S holding 16-27% of the sulfur, so
+  `_REPAIR_MAX_CELL_FRAC` drops it and a step gains up to 22% of column S. Without the cap the same column certifies
+  at 2757 steps with the budget within 2.4e-8 [M]. The element-budget certificate refuses these columns, as it should.
+  Candidate fixes, not adopted: a second pass that puts a dropped correction on the layer's main carrier; or the cap
+  removed (it brings back the trace-H2S negative bands above).
 - HD189_vulcan3 is a marginal count: its top moves with any bit-level change (2607 / 2702 / 2803 / 2603 / 3242 across
   such changes). With `photo_switch_longdy_thresh` pinned at 1.0 (it is derived as `yconv_min * 10`, so pin it in any
   photo-on convergence study) a tolerance ladder runs 2776 -> 8715 steps and the shipped column sits 5.3e-3 (top-decile
