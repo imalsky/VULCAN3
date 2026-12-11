@@ -1495,6 +1495,7 @@ Adjoint and tangents
 
 Steady state and the dt controller
 - Loosening the controller to cut steps (Gustafsson PI +10-17%, damped Shampine/RODAS estimate -26%, looser `mtol` -28%, upstream's `rtol=0.25` -26%): all "converge" 11-102% off the converged column from 8.7e-2 bar down; the filtered estimate on a WASP-39b survey column (rtol 0.2, nz 100 from 100 bar) takes 4-5x larger steps and ends on the 10000-step cap, against 1698 steps unfiltered [M, `scratch/bottleneck/`]; `rtol=0.5` and `safety=1.0` never converge.
+- Under-relaxed photolysis (the J of each refresh taken from `aflux_old + 0.5 (aflux_new - aflux_old)`; the fixed point unchanged): on 12 hard survey solves (rtol 0.2, nz 100 from 100 bar, cap 10000) 62,349 accepted steps against 63,102 (-1.2%), single rows from -62% to +117%; the column that caps on the actinic-flux term alone still caps, with the same rejections and the same H2S cell (3.7e-13 of the gas, layer 71) reversing on 67% of steps, so its oscillation is not the lagged photolysis [M, daw CPU, `scratch/fewer_steps/`].
 - Raising `dt_var_max` 2 -> 10 or `update_frq` 100 -> 1: HD189 stays at exactly 1495 steps.
 - Damped Newton or pseudo-transient continuation: dt -> inf already is Newton; relaxing rtol drives C/N/O drift to 0.3-2.1, then non-finite.
 - March-then-Newton: diverges in 11-19 steps even from 0.1% off converged.
