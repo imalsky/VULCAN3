@@ -18,9 +18,9 @@ and compare a result with it before calling work done; never edit it unasked), `
 edit it unasked), `notes.md` (the results and reasons behind the
 rules below, by topic section, never a dated history; pay for each new line by trimming a duplicate or stale one),
 `todo.md` (open work: read it first; open or close items in the same pass) and this file (directions only). Any other
-hand-written `.md` file goes in `docs/`. Name a notes section by its heading. Record a rejected approach in notes "Do
-not retry" in the same pass, and end a behavior change with a pass over notes.md. Format: the `doc-upkeep` skill;
-policy: the project-root `CLAUDE.md`.
+hand-written `.md` file goes in `docs/`. Name a notes section by its heading. Record an approach measured and not
+adopted in notes "Approaches tried" in the same pass, and end a behavior change with a pass over notes.md. Format: the
+`doc-upkeep` skill; policy: the project-root `CLAUDE.md`.
 
 ## Setup and commands
 
@@ -138,7 +138,7 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 - A config file is complete, as VULCAN 2's `vulcan_cfg.py` is: it states every key of `default.yaml`, and `load_config`
   refuses a file that omits one. Never fill a missing key from another file, a defaults dict or a value in the code:
   a defaults file merged under a user's file is a fallback (root `CLAUDE.md` "Error fast"), and it gave a case another
-  planet's values with no message (notes "Do not retry"). Only the keys of `config._DERIVED` may be left out.
+  planet's values with no message (notes "Approaches tried"). Only the keys of `config._DERIVED` may be left out.
   `default.yaml` is the HD 189733 b case, the template and the key list, and it is `default_config()` and
   `make_config()`: a new key goes into every shipped file in the same commit (`tests/test_config.py` checks the key
   sets). Add every key you remove to `config._REMOVED_KEYS` (refused with a remedy, also by
@@ -181,7 +181,7 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 
 - Magic numbers live in the config YAML.
 - No dead code (`vulture --min-confidence 80` clean), but grep the pinned clone and the consumers before deleting a
-  master-facing facade method: vulture does not see those callers (notes "Do not retry").
+  master-facing facade method: vulture does not see those callers (notes "Approaches tried").
 - A skipped check announces itself.
 - Quote ratios, not ms pairs; name the host and code state for an ms pair.
 

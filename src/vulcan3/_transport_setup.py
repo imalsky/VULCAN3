@@ -1,6 +1,6 @@
 """Column structure and transport at setup: mean mass, hydrostatic scans, settling, moldiff, boundary fluxes.
 
-The scans stay apart from `atm_refresh`: folding them moved bits (notes "Do not retry", Bit-moving refactors).
+The scans stay apart from `atm_refresh`: folding them moved bits (notes "Approaches tried", Bit-moving refactors).
 
 Units: CGS throughout: T in K, pressure in dyn cm^-2, number density in cm^-3, length in cm, time in s.
 """

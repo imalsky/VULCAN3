@@ -55,12 +55,12 @@ Each row is deliberate.
 | Names say what a thing is | Master's symbols and classes (`glossary.md`) | A faithful port: master's `plot_py/` and the facades read them |
 | Modern file formats | `.vul` pickle with master's three keys | Master's plotting code loads it |
 | No code from strings | `emit_chem_rhs_source` and its `exec` | See "Generated RHS" |
-| Import does no work | x64 and the frozen network and tables | notes "Do not retry": a pre-import launcher, an in-process hot-swap and conftest reordering all failed. vulcan-forward owns the order |
+| Import does no work | x64 and the frozen network and tables | notes "Approaches tried": a pre-import launcher, an in-process hot-swap and conftest reordering all failed. vulcan-forward owns the order |
 | No hidden environment variables | `VULCAN3_NETWORK`, `_ATOM_LIST`, `_COM_FILE`, `_SOLVER`, `_CHEM_RHS`, `_BT_BUFFERS` | A contract with vulcan-forward, vulcan-retrieval and jwst-transit-authority; documented in `settings.md` |
 | No history in comments | `op.py:NNN`, `exoclime@80f75b9` | Provenance citations to the pinned clone are required by the parity rules |
-| No duplicated logic | Scans and kernels listed in notes "Do not retry", Bit-moving refactors | Folding them moved bits; each has an agreement test |
+| No duplicated logic | Scans and kernels listed in notes "Approaches tried", Bit-moving refactors | Folding them moved bits; each has an agreement test |
 | Fix a finding in the code | Items in notes "Parity ledger" and "Decided by the maintainer, not to be re-opened" | Settled parity decisions |
-| Size limits | Kernels, with `size-limit-ok` | notes "Do not retry", kernel restructurings; a logic edit needs a GPU run |
+| Size limits | Kernels, with `size-limit-ok` | notes "Approaches tried", kernel restructurings; a logic edit needs a GPU run |
 | pytest style | `main()` plus `run_oracle_subprocess` | Master must run in a subprocess, on a copy |
 | A cleanup proof replaces checks | The normal tier still runs before a push | The repository's Tests rule |
 | `dev` as a dependency group | The `dev` extra stays, beside the groups | The workspace and `tests.yml` install `vulcan3[dev,plot]` |

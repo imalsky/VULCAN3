@@ -78,8 +78,8 @@ def test_eddy_transport_is_second_order_on_a_stretched_grid():
     """K d2y/dz2 of a smooth profile, on a grid stretched as the production ones are.
 
     With a uniform total density, the eddy kernel is the three-point second difference on the smooth grid. Measured
-    order 1.99 from 40 to 80 layers and 2.00 from 80 to 160 (x86-64, jax 0.6.2), as notes "Do not retry" records for the
-    shipped kernels; the bar leaves 5 %.
+    order 1.99 from 40 to 80 layers and 2.00 from 80 to 160 (x86-64, jax 0.6.2), as notes "Approaches tried" records for
+    the shipped kernels; the bar leaves 5 %.
     """
     kzz, length, ni = 1.0e8, 1.0e8, 2
     errors = []
