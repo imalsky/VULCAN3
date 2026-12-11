@@ -1342,7 +1342,7 @@ confirmed defect; a relaxation of VULCAN's gate is never adopted.
 The parity audit's three ion-mode / low-T items stay at parity; P4, P5, P7 stay (P9 is corrected as C35, by the maintainer's decision); every
 confirmed data and step-control defect is corrected (C25-C29, which replace P8, the first P10
 and the old "NH3 and CH stay" decision); the C20 report is not filed upstream; the
-tangent-stall early stop is not built; `test_vmap_photo_batch`'s ymix assertion is the scale
+tangent-stall early stop is not built; the step control and the certificate count every cell VULCAN 2 counts, at its `atol` and `mtol`, so a column whose step is set by trace species near the model top is not a reason to change either (vulcan-retrieval notes "Low-Kzz hole"); `test_vmap_photo_batch`'s ymix assertion is the scale
 ratio `max|lane - solo| / max|soloA - soloB|` (`SCALE_TOL` 1e-3 since C29: 1.6e-4 measured, a
 closure leak gives ~1); the photo-on batched deviation (13 of 87 carry leaves at the last bit)
 is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. The JAX paper
