@@ -26,9 +26,11 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
   steps up to `46bbac7` [M, daw, one core]; from C30 (`1c6afe1`, M as a collision partner) to `d356d6b` its upwind
   phase converged near 2660 steps and the hybrid phase-1 budget (2000 steps, `op.py:1107-1108`) ended it at 4660 with
   longdy 0.58 [M]; the bottom-up seed made it certify (7801 steps, longdy 0.058, with the dense Jacobian
-  projection); the entry-table projection (roundoff only) lets the budget end it again at 4280 steps, longdy 0.998:
-  roundoff sensitivity [M, daw CPU, 4 cores, both on the same tree]. The budget stays
-  VULCAN 3's (the maintainer decided): a stated limit.
+  projection); the entry-table projection (roundoff only) lets the budget end it again at 4280 steps, longdy 0.998
+  [M, daw CPU, 4 cores, both on the same tree]. The central phase needs about 4500-4700 steps after the flip, so the
+  2000-step budget certified only when the flip came late. With `hybrid_central_steps` 6000 (the maintainer decided,
+  "Differences from VULCAN master") it certifies at 6516 steps, longdy 0.059, flip at 2047; 10000 gives the same
+  run bit for bit [M, daw, one core each, `03810b1`].
 - `oracle.yml` is `workflow_dispatch` only; last green dispatch at `eb13008` (the oracle job 10 min, each step-count job under 14, the three full-tier
   shards 29-53 min) [M]. At `ff73d93` the runner's step counts were HD189 1580 / 1495, HD209 1211 / 1206, W39b 1082 / 1084. At `ae17ec8` the full tier
   with the pinned clone gives 518 passed, 38 skipped on daw (x86-64, CPU) and 519 passed, 37 skipped on arm64 [M]; every
@@ -152,6 +154,10 @@ Convergence and certificate
   `wall_clock_max` 1800 s, 9c2bb75's `conver_ignore` (now `[]`), `use_vm_mol` true in W39b.
 
 Integrator
+- HD189_vulcan3's central-phase budget `hybrid_central_steps` 6000 (`HD189_vulcan3.yaml`), against the 2000
+  vm_branch hard-codes (`op.py:1108`). Reason: after the upwind phase converges the central phase needs about
+  4500-4700 steps to certify ("Certificates", Hybrid), so at 2000 the preset ended uncertified whenever the flip
+  came early (4047-4660 steps, longdy 0.58-1.0); vm_branch itself ends uncertified. The other configs keep 2000.
 - Atom-conservation projection of the chemistry RHS and Jacobian onto fixed
   reservoirs (H2, H2O, CO, N2, H2S): `jax_step._project_chem_rhs` /
   `chem.chem_jac_projected` (tables `jax_step._CHEM_JAC_PROJECTION`); on

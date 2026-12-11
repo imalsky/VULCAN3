@@ -204,7 +204,7 @@ use_moldiff: true  # include molecular diffusion
 # converged (end_case 1).
 use_vm_mol: true
 use_hybrid_vm_mol: true
-hybrid_central_steps: 2000  # accepted steps the central phase gets after the upwind phase converges (vm_branch op.py:1108)
+hybrid_central_steps: 6000  # accepted steps the central phase gets after the upwind phase converges; vm_branch op.py:1108 gives 2000, too few here (notes "Differences from VULCAN master")
 hybrid_central_steps_capped: 1000  # accepted steps it gets after the upwind phase hits runtime or count_max (op.py:1129)
 # vm_branch vulcan_cfg.py:149-151. Not a temperature clip: it lifts the bottom to
 # the deepest level at P >= high_temp_cut_P cooler than high_temp_cut_K and
