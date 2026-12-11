@@ -460,7 +460,7 @@ Port defects fixed back to parity, and JAX-only additions
 
 | id | kind | upstream | port | size |
 |---|---|---|---|---|
-| C11 | JAX-only | give-up is a dt floor, `op.py:2515-2516` | `batch_max_retries` 110 + force-accept (`_decide_step`); `runtime_validation` refuses any other value, and any `dt_var_min`, `dt_min`, `dt_max` whose reject chain would outlast it | inert and now held so: at 1e-15 the 100th reject reaches the floor (87th from 1e11). Kept because removing it moves `run_jvp` on HD189 photo on [M] ("Do not retry") |
+| C11 | JAX-only | give-up is a dt floor, `op.py:2515-2516` | `batch_max_retries` 110 + force-accept (`_decide_step`); `runtime_validation` refuses any other value, and any `dt_var_min`, `dt_min`, `dt_max` whose reject chain would outlast it | inert and now held so: at 1e-15 the 100th reject reaches the floor (87th from 1e11). Kept because removing it moves `run_jvp` on HD189 photo on [M] ("Approaches tried") |
 | C15 | port defect | escape Jacobian term only under `use_vm_mol` (`op.py:2102-2107`, `:2426-2431`) | `diag_d.at[-1].add(diff_lim * use_vm_mol)` in `jax_ros2_step` | HD209 1206 -> 1211 |
 | C16 | port defect (= P6) | `step_ok` binds `rtol` at import (`op.py:2489,2495`); writes reach only `step_size` (`:3111`) | `_Statics.rtol_accept` | 1058 of 2893 decisions on HD189_vulcan3 |
 | C17 | port defect | bottom pins before delta and clip (`op.py:2945-2953`; `use_fix_H2He` `:2935-2941`) | pins before the rebalance; `test_use_fix_H2He` | 7.7e-3 on HD189 with `{'H2O': 0.5 EQ}` |
@@ -566,7 +566,7 @@ ledger" or the named repo's notes.
 
 Rules whose evidence has no section of its own.
 
-- float64: "Do not retry", float32 in the step.
+- float64: "Approaches tried", float32 in the step.
 - Analytical Jacobian vs jitted `jacrev`: agrees to 2.8e-15 (NCHO), 15.7x (NCHO ni 69) / 18.4x (SNCHO ni 89) faster with
   the old chunked scatter, more with the gather form. Jit both sides (un-jitted `jacrev` inflates NCHO to ~35x).
 - Where-zeroed numerator, denominator 1: a NaN batched tangent on TOI-7169 b (jwst-transit-authority 0.51.0) was `0 *
@@ -1346,7 +1346,7 @@ and the old "NH3 and CH stay" decision); the C20 report is not filed upstream; t
 tangent-stall early stop is not built; the step control and the certificate count every cell VULCAN 2 counts, at its `atol` and `mtol`, so a column whose step is set by trace species near the model top is not a reason to change either (vulcan-retrieval notes "Low-Kzz hole"); `test_vmap_photo_batch`'s ymix assertion is the scale
 ratio `max|lane - solo| / max|soloA - soloB|` (`SCALE_TOL` 1e-3 since C29: 1.6e-4 measured, a
 closure leak gives ~1); the photo-on batched deviation (13 of 87 carry leaves at the last bit)
-is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. The JAX paper
+is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. A change at the last bit lands as roundoff even when it perturbs every row of a survey batch and flips certificates near the cap both ways (the entry-table projection: 16 lost and 18 gained of 1538 rows, GH200 [M]; ordering the batch flipped 1 of the 51 rows it perturbed). The JAX paper
 quotes 0.6.0, the version its data came from. The CUDA solve guard stays at its ~7% solve cost
 ("Efficiency program"). Upstream's rocky seed (`use_other_ele` + `fastchem_met_scale`:
 FastChem holds O in species the network drops) is not ported: the seed is ExoGibbs over the
@@ -1466,7 +1466,7 @@ packaged default's load) and is never refused.
   `test_queue_is_differentiable`, a GH200 measurement, and keeping a non-finite lane's photolysis fields at this tick's
   values.
 
-## Do not retry
+## Approaches tried
 
 - A config file that states only what differs from `default.yaml`, with the loader filling the rest: a case that omitted a key ran with HD 189733 b's value and no message, and only the three star keys were checked by a consumer. The change to complete files left all 14 resolved configs (8 shipped, 6 of the sulfur survey) equal, key by key and type by type [M, laptop].
 - Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].
