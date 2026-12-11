@@ -88,6 +88,7 @@ flips); the same width twice is bitwise.
 | Gather-table analytical Jacobian (`chem._jac_gather_tables`, `_left_to_right_sum_axis1`) | on | bitwise vs the old chunked scatter on every case measured (not a general identity) | assembly 2.3-2.5x, primal step 1.3x (CPU); GH200 primal 1.13x, gradient 1.03x; temp buffers halved |
 | Jacobian powers only on the stoich >= 2 slots, a stoich-1 factor is y (`chem._jac_pow_tables`) | always | CPU bitwise: HD189 / HD209 / W39b-paper CLI runs (daw), the HD189 photo-off and W39b converged fixtures byte-identical (arm64), J with its jvp and vjp at 2%-zeroed cells, a 4-lane vmap and the step's jvp (daw); the J vjp's k-cotangent was 1 ulp off in <= 7 of 131850 entries at perturbed states; GPU unmeasured (not tracked, the maintainer decided) | Jacobian 4.4x (daw, HD189 converged, 7.54 -> 1.71 ms); with the chunk-runner change, fresh HD189 CLI 93.6 -> 74.2 s, 1.26x (daw, one core, 3-run medians) |
 | Repair tridiagonal as rolled pivoted scans (`jax_step._tridiagonal_solve`, unroll 8) | on | LAPACK dgtsv to roundoff; bitwise on the gates | GH200 `ffi` gradient 343.0 -> 151.8 ms/step at 132 lanes |
+| Photolysis depth and two-stream flux as one Pallas-Triton kernel (`photo_pallas`, 32 bins a program, one warp), the tangent from the XLA pair through `custom_jvp` | `ffi` on a CUDA device | roundoff vs the XLA pair (`tests/test_photo_pallas.py`, gpu; per column, over HD189 converged and a T-dependent cross-section case, solo, vmap and jvp): tau 4.4e-16, sflux 3.0e-16, aflux 2.8e-12, dflux_u 1.0e-8, k_arr 3.5e-13, aflux_change 1.5e-14, tangents equal but aflux_change; CPU branch lowers to the same program; gates kept on `fast` and `reference` [M, daw] | daw RTX 6000 Ada, 256 lanes, W39b short job, runtime prototype of the same kernel: 238.4 -> 213.0 ms/tick (1.12x), 1.30x with the entry-table projection [M]; a forward-mode tangent runs both forms |
 | Two-stream sweeps as `lax.associative_scan` | on | 1.9e-16 vs the sequential sweep; on 96 perturbed W39b lanes aflux 5e-13 of each column's maximum, 8e-9 per cell | not recorded |
 | ExoGibbs EQ seed per lane (`custom_vmap` + `lax.map`) | on | lane bitwise independent of batch width | CPU batched seeding 1.0-1.5x slower (accepted) |
 
@@ -459,7 +460,7 @@ Port defects fixed back to parity, and JAX-only additions
 
 | id | kind | upstream | port | size |
 |---|---|---|---|---|
-| C11 | JAX-only | give-up is a dt floor, `op.py:2515-2516` | `batch_max_retries` 110 + force-accept (`_decide_step`); `runtime_validation` refuses any other value, and any `dt_var_min`, `dt_min`, `dt_max` whose reject chain would outlast it | inert and now held so: at 1e-15 the 100th reject reaches the floor (87th from 1e11). Kept because removing it moves `run_jvp` on HD189 photo on [M] ("Approaches tried") |
+| C11 | JAX-only | give-up is a dt floor, `op.py:2515-2516` | `batch_max_retries` 110 + force-accept (`_decide_step`); `runtime_validation` refuses any other value, and any `dt_var_min`, `dt_min`, `dt_max` whose reject chain would outlast it | inert and now held so: at 1e-15 the 100th reject reaches the floor (87th from 1e11). Kept because removing it moves `run_jvp` on HD189 photo on [M] ("Do not retry") |
 | C15 | port defect | escape Jacobian term only under `use_vm_mol` (`op.py:2102-2107`, `:2426-2431`) | `diag_d.at[-1].add(diff_lim * use_vm_mol)` in `jax_ros2_step` | HD209 1206 -> 1211 |
 | C16 | port defect (= P6) | `step_ok` binds `rtol` at import (`op.py:2489,2495`); writes reach only `step_size` (`:3111`) | `_Statics.rtol_accept` | 1058 of 2893 decisions on HD189_vulcan3 |
 | C17 | port defect | bottom pins before delta and clip (`op.py:2945-2953`; `use_fix_H2He` `:2935-2941`) | pins before the rebalance; `test_use_fix_H2He` | 7.7e-3 on HD189 with `{'H2O': 0.5 EQ}` |
@@ -565,7 +566,7 @@ ledger" or the named repo's notes.
 
 Rules whose evidence has no section of its own.
 
-- float64: "Approaches tried", float32 in the step.
+- float64: "Do not retry", float32 in the step.
 - Analytical Jacobian vs jitted `jacrev`: agrees to 2.8e-15 (NCHO), 15.7x (NCHO ni 69) / 18.4x (SNCHO ni 89) faster with
   the old chunked scatter, more with the gather form. Jit both sides (un-jitted `jacrev` inflates NCHO to ~35x).
 - Where-zeroed numerator, denominator 1: a NaN batched tangent on TOI-7169 b (jwst-transit-authority 0.51.0) was `0 *
@@ -1345,7 +1346,7 @@ and the old "NH3 and CH stay" decision); the C20 report is not filed upstream; t
 tangent-stall early stop is not built; the step control and the certificate count every cell VULCAN 2 counts, at its `atol` and `mtol`, so a column whose step is set by trace species near the model top is not a reason to change either (vulcan-retrieval notes "Low-Kzz hole"); `test_vmap_photo_batch`'s ymix assertion is the scale
 ratio `max|lane - solo| / max|soloA - soloB|` (`SCALE_TOL` 1e-3 since C29: 1.6e-4 measured, a
 closure leak gives ~1); the photo-on batched deviation (13 of 87 carry leaves at the last bit)
-is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. A change at the last bit lands as roundoff even when it perturbs every row of a survey batch and flips certificates near the cap both ways (the entry-table projection: 16 lost and 18 gained of 1538 rows, GH200 [M]; ordering the batch flipped 1 of the 51 rows it perturbed). The JAX paper
+is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. The JAX paper
 quotes 0.6.0, the version its data came from. The CUDA solve guard stays at its ~7% solve cost
 ("Efficiency program"). Upstream's rocky seed (`use_other_ele` + `fastchem_met_scale`:
 FastChem holds O in species the network drops) is not ported: the seed is ExoGibbs over the
@@ -1403,6 +1404,8 @@ packaged default's load) and is never refused.
   Each branch forms its own J, so benzene loss runs 3.4% (solar), 4.8% (HD189), 5.9% (GJ436) high, unattenuated [M].
   Kept for parity: a fix moves the default-network gates; upstream is not told (the maintainer decided).
 - `photo_cross/N2O/N2O_branch.csv` row 4 reads `2.099e+0` for 209.9 nm, as upstream; inert, every ratio is 1 [M].
+- The XLA photolysis pair's tangent is non-finite in 537 bins (30-166 nm) of `tests/data/adj_state_hd189.npz`, whose y keeps
+  finite negatives (down to -444 cm^-3); with them zeroed, as the loop's clip does, every tangent cell is finite [M, daw CPU].
 - No CPU test reaches the Gauss-Jordan kernel's division fallback since `2216219`
   removed the `tiny` case (row 3 scaled by 2^-975) from `tests/test_solver_fast.py`;
   the GPU A/B solved a subnormal pivot exactly ("Efficiency program").
@@ -1455,16 +1458,15 @@ packaged default's load) and is never refused.
 - A whole-loop command buffer for `ffi` (GH200 host syncs are GPU waits, 82% of
   API time) and caching the transport coefficients (XLA fusions 12% of primal
   kernel time): declined by the maintainer.
-- GPU glue under `ffi`, Pallas parts, runtime patches in `scratch/fusion/` awaiting the maintainer [M, daw RTX 6000 Ada,
-  256 lanes, W39b short job, one code state bracketed by bitwise-equal baselines, on top of the entry-table projection
-  now in "Efficiency program"]: (b) a Pallas-Triton two-stream sweep that also gates and freezes the photolysis fields in
-  place (about 200 lines, GPU only, no jvp rule yet) 1.37x against the dense-projection baseline, 19.9 GB; (c) plus
-  reciprocal divides 1.42x. Same ticks and accepts on the short job; 512 perturbed jobs keep their step counts. Owed
-  before landing: the step-count gates, vulcan-forward's `test_queue_is_differentiable`, a GH200 measurement; (b) needs
-  a `custom_jvp` and a test that it agrees with the XLA form, and keeps a non-finite lane's photolysis fields at this
-  tick's values.
+- Pallas gate and reciprocal divides under `ffi`, runtime patches in `scratch/fusion/` awaiting the maintainer [M, daw
+  RTX 6000 Ada, 256 lanes, W39b short job, one code state bracketed by bitwise-equal baselines]: the Pallas column
+  ("Efficiency program") that also gates and freezes the photolysis fields in place, 1.37x against the dense-projection
+  baseline, 19.9 GB; plus reciprocal divides 1.42x. Same ticks and accepts on the short job; 512 perturbed jobs keep
+  their step counts. Not roundoff: owed before landing are the step-count gates, vulcan-forward's
+  `test_queue_is_differentiable`, a GH200 measurement, and keeping a non-finite lane's photolysis fields at this tick's
+  values.
 
-## Approaches tried
+## Do not retry
 
 - A config file that states only what differs from `default.yaml`, with the loader filling the rest: a case that omitted a key ran with HD 189733 b's value and no message, and only the three star keys were checked by a consumer. The change to complete files left all 14 resolved configs (8 shipped, 6 of the sulfur survey) equal, key by key and type by type [M, laptop].
 - Water-world K2-18b at 10x, set-up changes to reach steady state (numbers in "Earth and K2-18b"): `fix_species_from_coldtrap_lev: false` (ends at the cap, 100,001 steps, t 1.37e9 s, and moves the 1x answer); the same with `stop_conden_time` 5e9 (the sulfur wave is gone, but dt stays at 2.1e5 s and the certificate passes at t 2.6e10 s with CH4 growing at 122% of its flux); photolysis every step (dt 9.5e3 s against 1.1e4); `rtol` 0.05 from the start (5.0e5 s in 12,000 steps, against 5e8 s at step 8,470); S3 photolysis added alone (the wave moves up, dt 1.24e4 s); `S + S4 -> S2 + S3` with no barrier alone (false certificate at 1.94e10 s) [M].

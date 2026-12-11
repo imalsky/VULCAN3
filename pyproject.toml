@@ -205,7 +205,7 @@ markers = [
 
 [tool.coverage.run]
 source = ["vulcan3"]
-omit = []
+omit = ["*/vulcan3/photo_pallas.py"]  # GPU only: its test is marked gpu and CI has no GPU
 
 [tool.coverage.report]
 fail_under = 80

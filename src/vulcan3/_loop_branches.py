@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import jax
 import jax.numpy as jnp
 
-from . import atm_refresh as _atm_refresh_mod, conden as _conden_mod, photo as _photo_mod
+from . import _settings, atm_refresh as _atm_refresh_mod, conden as _conden_mod, photo as _photo_mod
 from .phy_const import UNDERFLOW_DENOM
 
 if TYPE_CHECKING:
@@ -16,12 +17,18 @@ if TYPE_CHECKING:
     from .jax_step import AtmStatic
 
 
+def _takes_gpu_column() -> bool:
+    """Say whether the photolysis depth and flux run as the Pallas kernel: `ffi` on a CUDA device."""
+    return _settings.solver() == "ffi" and jax.default_backend() in ("gpu", "cuda")
+
+
 def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], JaxIntegState]:
     """Build the in-loop photo branch closure.
 
     Computes tau / aflux / J inside the JIT'd body and writes the
     photolysis rows of `k_arr` directly via `.at[].set()`. Photo state
-    stays on device between calls.
+    stays on device between calls. Under `ffi` on a CUDA device the depth
+    and the flux come from `photo_pallas` (notes "Efficiency program").
     """
     photo_data = photo_static.photo_data
     cross_J = photo_static.cross_J
@@ -44,29 +51,37 @@ def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], 
     f_diurnal = photo_static.f_diurnal
     flux_atol = photo_static.flux_atol
     ag0_is_zero = photo_static.ag0_is_zero
+    gpu_column = None
+    if _takes_gpu_column():
+        from .photo_pallas import make_two_stream_column  # GPU only: loads Pallas
+
+        gpu_column = make_two_stream_column(photo_static)
 
     def photo_branch(s: JaxIntegState) -> JaxIntegState:
-        # This lane's T-dependent cross sections from the carry (see ProfileVars).
-        pd = photo_data._replace(absp_T_cross=s.pv.p_absp_T_cross)
+        if gpu_column is not None:
+            tau_new, aflux_new, sflux_new, dflux_u_new = gpu_column(s.y, s.dz, s.ymix, s.pv.p_absp_T_cross, s.dflux_u)
+        else:
+            # This lane's T-dependent cross sections from the carry (see ProfileVars).
+            pd = photo_data._replace(absp_T_cross=s.pv.p_absp_T_cross)
 
-        # Optical depth (mirrors op.compute_tau via op_jax.Ros2JAX.compute_tau).
-        tau_new = _photo_mod.compute_tau_jax(s.y, s.dz, pd)
+            # Optical depth (mirrors op.compute_tau via op_jax.Ros2JAX.compute_tau).
+            tau_new = _photo_mod.compute_tau_jax(s.y, s.dz, pd)
 
-        # Two-stream RT. `s.dflux_u` is the prior call's value (matches
-        # op.py:2692, which reads dflux_u before the up-sweep at op.py:2693-2694).
-        aflux_new, sflux_new, _, dflux_u_new = _photo_mod.compute_flux_jax(
-            tau_new,
-            sflux_top,
-            s.ymix,
-            pd,
-            bins,
-            mu_zenith,
-            edd,
-            ag0,
-            hc,
-            s.dflux_u,
-            ag0_is_zero=ag0_is_zero,
-        )
+            # Two-stream RT. `s.dflux_u` is the prior call's value (matches
+            # op.py:2692, which reads dflux_u before the up-sweep at op.py:2693-2694).
+            aflux_new, sflux_new, _, dflux_u_new = _photo_mod.compute_flux_jax(
+                tau_new,
+                sflux_top,
+                s.ymix,
+                pd,
+                bins,
+                mu_zenith,
+                edd,
+                ag0,
+                hc,
+                s.dflux_u,
+                ag0_is_zero=ag0_is_zero,
+            )
 
         # Per-branch J-rates (flat output; no Python dict).
         J_br_new, J_br_T_new = _photo_mod.compute_J_jax_flat(
