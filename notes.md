@@ -1525,6 +1525,11 @@ Linear solver and precision
   kernel at most 1.3x for thousands. At width 1 (the warm tail) factor and solves are 16.3 of the 19.4 ms tick, so no
   fusion exceeds 1.19x there. The skinny atom-count GEMMs as left-to-right chains: roundoff (equal accepts on 512
   jobs), 0.98-1.00x per tick. Files: `scratch/fusion/round4/`.
+- Shorter per-lane chains for the block-tridiagonal factor and solve, other than the two-sided sweep (NumPy on real
+  HAT-P-30b survey blocks, nz 111) [M]: block cyclic reduction departs from block-Thomas like a different elimination
+  order (gbsv level, up to O(10) y at dt 1e11); partitions of 8 or more chunks reach 0.1 y at dt 1e6; 4 chunks keep
+  the accuracy but cost about 3x the arithmetic [E]. A two-sided sweep that meets within about 10 layers of the deep
+  end, or a fully reversed one, departs at gbsv level too. Files: `scratch/tail_solve/`.
 
 Stage repair and certificates
 - The repair at dt >= 1e17 or `dt_max` uncapped: the correction tridiagonal is as singular as the stage system.
