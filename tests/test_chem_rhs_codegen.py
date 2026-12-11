@@ -240,21 +240,40 @@ def test_hd209_jit_rhs_projection_removes_atom_residual() -> None:
 
 
 def test_hd209_jacobian_projection_uses_same_reservoir_rows() -> None:
-    """Projected chemistry Jacobian: atom residual at roundoff, only reservoir rows changed."""
+    """Projected chemistry Jacobian: atom residual at roundoff, only reservoir rows changed.
+
+    A non-finite entry reaches the same cells as through the dense `atom_counts` product (0 * inf is nan there).
+    """
     import jax
     import jax.numpy as jnp
 
     import vulcan3.chem as chem_mod
     from vulcan3 import jax_step
 
-    y, M, k_arr, net, _, atom_counts = _hd209_repeated_final_layer_fixture()
+    y, M, k_arr, net, atoms, atom_counts = _hd209_repeated_final_layer_fixture()
     net_jax = chem_mod.to_jax(net)
-    chem_jac = np.asarray(
-        jax.jit(chem_mod.chem_jac_analytical)(
-            jnp.asarray(y), jnp.asarray(M), jnp.asarray(k_arr), net_jax
-        ).block_until_ready()
-    )
-    projected = np.asarray(jax_step._project_chem_jac(jnp.asarray(chem_jac)))
+    proj = jax_step._CHEM_JAC_PROJECTION
+    analytical, projected_fn = jax.jit(chem_mod.chem_jac_analytical), jax.jit(chem_mod.chem_jac_projected)
+    args = (jnp.asarray(y), jnp.asarray(M), jnp.asarray(k_arr), net_jax)
+    chem_jac = np.asarray(analytical(*args))
+    projected = np.asarray(projected_fn(*args, proj))
+
+    # One non-finite rate of a reaction with no nitrogen: the dense product still carries it into N2's row.
+    n_free = atom_counts[:, atoms.index("N")] == 0.0
+    sp = np.concatenate([net.reactant_idx, net.product_idx], axis=1)
+    no_n = np.all(np.where(sp < net.ni, n_free[np.minimum(sp, net.ni - 1)], True), axis=1)
+    k_bad = k_arr.copy()
+    k_bad[int(np.flatnonzero(no_n[: k_arr.shape[0]] & np.any(k_arr > 0.0, axis=1))[0])] = np.inf
+    bad_args = (args[0], args[1], jnp.asarray(k_bad), net_jax)
+    bad_jac = np.asarray(analytical(*bad_args))
+    ridx = np.asarray(jax_step._CHEM_RESERVOIR_IDX)
+    with np.errstate(invalid="ignore"):
+        dense = bad_jac.copy()
+        residual = np.einsum("ia,zij->zaj", atom_counts, bad_jac)
+        dense[:, ridx, :] -= np.einsum("ar,zaj->zrj", np.asarray(proj.inv_counts), residual)
+    bad_projected = np.asarray(projected_fn(*bad_args, proj))
+    assert not np.all(np.isfinite(bad_projected))
+    assert np.array_equal(np.isfinite(bad_projected), np.isfinite(dense))
 
     after = np.einsum("ia,zij->zaj", atom_counts, projected)
     floor = _ATOM_RESIDUAL_EPS * np.einsum("ia,zij->zaj", np.abs(atom_counts), np.abs(chem_jac))

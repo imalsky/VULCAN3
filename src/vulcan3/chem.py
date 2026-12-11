@@ -1,9 +1,11 @@
 """Vectorised JAX chemistry RHS and Jacobian.
 
 `y[nz, ni]` holds number densities (cm^-3), `M[nz]` the third-body density (cm^-3) and `k[nr+1, nz]` the rate constants,
-1-based. The RHS is `make_chem_funs.build_chem_rhs`; this module packs the network and builds the analytical Jacobian.
+1-based. The RHS is `make_chem_funs.build_chem_rhs`; this module packs the network and builds the analytical Jacobian,
+plain or with the atom-conservation projection applied.
 
-Public names: `NetworkArrays`, `to_jax`, `chem_jac_analytical`, `chem_jac_entries`. Equations: docs/method.md.
+Public names: `NetworkArrays`, `JacProjection`, `to_jax`, `jac_projection_tables`, `chem_jac_analytical`,
+`chem_jac_entries`, `chem_jac_projected`. Equations: docs/method.md.
 """
 
 from __future__ import annotations
@@ -19,7 +21,15 @@ if TYPE_CHECKING:
     from .network import Network
 
 
-__all__ = ["NetworkArrays", "chem_jac_analytical", "chem_jac_entries", "to_jax"]
+__all__ = [
+    "JacProjection",
+    "NetworkArrays",
+    "chem_jac_analytical",
+    "chem_jac_entries",
+    "chem_jac_projected",
+    "jac_projection_tables",
+    "to_jax",
+]
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -278,4 +288,164 @@ def chem_jac_analytical(
     """
     nz, ni = y.shape[0], net.ni
     dense = chem_jac_entries(y, M, k, net)[net.jac_place]  # [ni*ni, nz]
+    return jnp.moveaxis(dense.reshape(ni, ni, nz), -1, 0)
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class JacProjection:
+    """Static tables that apply the atom-conservation projection on the Jacobian's entry table.
+
+    `terms` holds `(idx, coef)` int32 / float64 tables of shape (rows, width), bucketed by power-of-two padded length
+    like `NetworkArrays.jac_terms`: residual row `(a, j)` sums `coef * entries[idx]` left to right, and
+    `residual[unperm]` puts the rows in atom-major order. Reservoir row `r` then takes
+    `entries[base] - sum_a inv_counts[a, r] * residual[a]`, appended after the entries, and `place` builds the dense
+    block from the extended table. `n_entries` (static) is the entry count of the network the tables index.
+    """
+
+    n_entries: int
+    terms: tuple
+    unperm: jnp.ndarray
+    base: jnp.ndarray
+    place: jnp.ndarray
+    inv_counts: jnp.ndarray
+
+
+jtu.register_dataclass(
+    JacProjection, data_fields=["terms", "unperm", "base", "place", "inv_counts"], meta_fields=["n_entries"]
+)
+
+
+def _n_entries(net: NetworkArrays) -> int:
+    return sum(int(c.shape[0]) for _, _, c in net.jac_terms)
+
+
+def jac_projection_tables(
+    net: NetworkArrays, atom_counts: np.ndarray, reservoir_idx: np.ndarray, inv_reservoir_counts: np.ndarray
+) -> JacProjection:
+    """Build the tables `chem_jac_projected` needs, from a concrete (untraced) network.
+
+    Parameters
+    ----------
+    net : NetworkArrays
+        The network, with concrete gather tables.
+    atom_counts : np.ndarray [ni, n_atoms]
+        Atoms per species, for the conserved atoms.
+    reservoir_idx : np.ndarray [n_res]
+        Species index of each atom's reservoir.
+    inv_reservoir_counts : np.ndarray [n_atoms, n_res]
+        Inverse of `atom_counts[reservoir_idx]`.
+
+    Returns
+    -------
+    JacProjection
+        The residual chains, the reservoir rows' base entries and the extended placement.
+
+    Raises
+    ------
+    ValueError
+        If no atom is conserved or `inv_reservoir_counts` is not square in the atom count.
+    """
+    ni = net.ni
+    n_entries = _n_entries(net)  # row n_entries is the structural zero
+    place = np.asarray(net.jac_place).reshape(ni, ni)
+    counts = np.asarray(atom_counts, dtype=np.float64)
+    n_atoms = counts.shape[1]
+    if n_atoms == 0 or np.shape(inv_reservoir_counts) != (n_atoms, n_atoms):
+        raise ValueError(
+            f"atom_counts has {n_atoms} atoms and inv_reservoir_counts shape {np.shape(inv_reservoir_counts)}: "
+            "the projection needs at least one atom and a square inverse; leave it off when nothing is conserved"
+        )
+    # Every entry of column j enters every atom's chain, zero counts included: a non-finite entry then reaches all the
+    # reservoir rows, as it did through the dense `atom_counts` product (0 * inf is nan).
+    terms = {
+        (a, j): [(int(place[i, j]), float(counts[i, a])) for i in range(ni) if place[i, j] != n_entries]
+        for a in range(n_atoms)
+        for j in range(ni)
+    }
+    keys = sorted(terms, key=lambda aj: (len(terms[aj]), aj))
+    buckets = []
+    start = 0
+    while start < len(keys):
+        width = 1 << (max(len(terms[keys[start]]), 1) - 1).bit_length()
+        end = start
+        while end < len(keys) and len(terms[keys[end]]) <= width:
+            end += 1
+        idx = np.full((end - start, width), n_entries, dtype=np.int32)
+        coef = np.zeros(idx.shape, dtype=np.float64)
+        for row, key in enumerate(keys[start:end]):
+            for slot, (e, c) in enumerate(terms[key]):
+                idx[row, slot], coef[row, slot] = e, c
+        buckets.append((jnp.asarray(idx), jnp.asarray(coef)))
+        start = end
+    row_of = {key: row for row, key in enumerate(keys)}
+    unperm = np.asarray([row_of[(a, j)] for a in range(n_atoms) for j in range(ni)], dtype=np.int32)
+    res = np.asarray(reservoir_idx, dtype=np.int64)
+    new_place = place.copy()
+    new_place[res, :] = n_entries + 1 + np.arange(res.size * ni).reshape(res.size, ni)
+    return JacProjection(
+        n_entries=n_entries,
+        terms=tuple(buckets),
+        unperm=jnp.asarray(unperm),
+        base=jnp.asarray(place[res].reshape(-1)),
+        place=jnp.asarray(new_place.reshape(-1)),
+        inv_counts=jnp.asarray(inv_reservoir_counts, dtype=jnp.float64),
+    )
+
+
+def chem_jac_projected(
+    y: jnp.ndarray,  # [nz, ni]
+    M: jnp.ndarray,  # [nz]
+    k: jnp.ndarray,  # [nr+1, nz]
+    net: NetworkArrays,
+    proj: JacProjection,
+) -> jnp.ndarray:
+    """Chemistry Jacobian with the atom-conservation projection applied to its reservoir rows.
+
+    The same projection as adding `-inv_counts^T atom_counts^T J` to the reservoir rows of the dense block, computed
+    on the entry table: each (atom, column) residual is a left-to-right sum over the column's entries, and the
+    corrected reservoir rows become new entries, so one gather builds the block. No dense product and no scatter-add,
+    hence one summation order in every program.
+
+    Parameters
+    ----------
+    y : jnp.ndarray [nz, ni]
+        Number densities, cm^-3.
+    M : jnp.ndarray [nz]
+        Total number density (third body), cm^-3.
+    k : jnp.ndarray [nr + 1, nz]
+        Rate constants in the units of `rates_jax.build_rate_array`, row 0 unused.
+    net : NetworkArrays
+        Active network; the network `proj` was built from.
+    proj : JacProjection
+        Tables from `jac_projection_tables`.
+
+    Returns
+    -------
+    jnp.ndarray [nz, ni, ni]
+        Per-layer projected Jacobian of the chemical tendency, s^-1.
+
+    Raises
+    ------
+    ValueError
+        If `proj` was built for a network with another block size or entry count.
+    """
+    nz, ni = y.shape[0], net.ni
+    # Shapes are all a traced `net` offers: a network with the same entry count but another layout is not caught.
+    if net.jac_place.shape != proj.place.shape or _n_entries(net) != proj.n_entries:
+        raise ValueError(
+            f"projection tables for {proj.place.shape[0]} block cells and {proj.n_entries} entries, network with "
+            f"{net.jac_place.shape[0]} and {_n_entries(net)}: build them from this network with jac_projection_tables"
+        )
+    entries = chem_jac_entries(y, M, k, net)  # [n_entries + 1, nz]
+    sums = [_left_to_right_sum_axis1(coef[:, :, None] * entries[idx]) for idx, coef in proj.terms]
+    n_atoms, n_res = proj.inv_counts.shape
+    residual = jnp.concatenate(sums, axis=0)[proj.unperm].reshape(n_atoms, ni, nz)
+    rows = []
+    for r in range(n_res):
+        acc = proj.inv_counts[0, r] * residual[0]
+        for a in range(1, n_atoms):
+            acc = acc + proj.inv_counts[a, r] * residual[a]
+        rows.append(-acc)
+    reservoir_rows = entries[proj.base] + jnp.concatenate(rows, axis=0)  # [n_res * ni, nz]
+    dense = jnp.concatenate([entries, reservoir_rows], axis=0)[proj.place]  # [ni*ni, nz]
     return jnp.moveaxis(dense.reshape(ni, ni, nz), -1, 0)

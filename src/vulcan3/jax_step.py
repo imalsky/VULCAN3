@@ -19,8 +19,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import _settings, composition as _composition
-from .chem import NetworkArrays, chem_jac_analytical
-from .chem_funs import chem_rhs_codegen as _chem_rhs, spec_list as _spec_list
+from .chem import NetworkArrays, chem_jac_analytical, chem_jac_projected, jac_projection_tables
+from .chem_funs import NET_JAX as _NET_JAX, chem_rhs_codegen as _chem_rhs, spec_list as _spec_list
 from .config import REPAIR_ABS_FLOOR, default_config
 from .phy_const import UNDERFLOW_DENOM, Navo, kb
 
@@ -114,6 +114,17 @@ def _build_chem_projection_tables() -> tuple[bool, jnp.ndarray, jnp.ndarray, jnp
     _CHEM_RESERVOIR_IDX,
     _CHEM_INV_RESERVOIR_COUNTS,
 ) = _build_chem_projection_tables()
+# The Jacobian projection on the entry table, for the import-time network the tables above describe.
+_CHEM_JAC_PROJECTION = (
+    jac_projection_tables(
+        _NET_JAX,
+        np.asarray(_CHEM_ATOM_COUNTS),
+        np.asarray(_CHEM_RESERVOIR_IDX),
+        np.asarray(_CHEM_INV_RESERVOIR_COUNTS),
+    )
+    if _CHEM_PROJECTION_ENABLED
+    else None
+)
 # Species that carry a conserved atom. A pin on any other (the electron under use_ion, set from the charge balance)
 # moves no atom, so it must not switch the stage repair off in its layer.
 _CHEM_CARRIES_ATOM = jnp.any(_CHEM_ATOM_COUNTS != 0.0, axis=1)
@@ -132,17 +143,6 @@ def _project_chem_rhs(rhs: jnp.ndarray) -> jnp.ndarray:
     correction = -residual @ _CHEM_INV_RESERVOIR_COUNTS
     # correction shape: (nz, n_reservoir)
     return rhs.at[:, _CHEM_RESERVOIR_IDX].add(correction)
-
-
-def _project_chem_jac(chem_jac: jnp.ndarray) -> jnp.ndarray:
-    """Apply the same reservoir projection to chemistry Jacobian rows."""
-    if not _CHEM_PROJECTION_ENABLED:
-        return chem_jac
-    residual = jnp.einsum("ia,zij->zaj", _CHEM_ATOM_COUNTS, chem_jac)
-    # residual shape: (nz, n_atoms, ni)
-    correction = -jnp.einsum("ar,zaj->zrj", _CHEM_INV_RESERVOIR_COUNTS, residual)
-    # correction shape: (nz, n_reservoir, ni)
-    return chem_jac.at[:, _CHEM_RESERVOIR_IDX, :].add(correction)
 
 
 def _projected_chem_rhs(y: jnp.ndarray, M: jnp.ndarray, k_arr: jnp.ndarray) -> jnp.ndarray:
@@ -642,8 +642,11 @@ def _ros2_stages(
     diff_at_y = _apply_diffusion_jax(y, A_eddy, B_eddy, C_eddy, A_mol, B_mol, C_mol, atm)
     rhs_y = _projected_chem_rhs(y, M, k_arr) + diff_at_y
     # Analytical Jacobian: <= 1e-13 vs the AD (jacrev) oracle, a gather along
-    # the network's static tables.
-    chem_J = _project_chem_jac(chem_jac_analytical(y, M, k_arr, net))
+    # the network's static tables, with the same reservoir projection as the RHS.
+    if _CHEM_JAC_PROJECTION is None:
+        chem_J = chem_jac_analytical(y, M, k_arr, net)
+    else:
+        chem_J = chem_jac_projected(y, M, k_arr, net, _CHEM_JAC_PROJECTION)
 
     # Diffusion blocks are diagonal-in-species: pass off-diagonals as (nz-1, ni)
     # vectors to skip the O(ni^3) C @ invA_B matmul in forward elimination.

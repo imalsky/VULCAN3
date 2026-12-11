@@ -25,7 +25,9 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
   on arm64 [M] ("Parity ledger", below table A). HD189_vulcan3 is not in that test. It certified at 7601 accepted
   steps up to `46bbac7` [M, daw, one core]; from C30 (`1c6afe1`, M as a collision partner) to `d356d6b` its upwind
   phase converged near 2660 steps and the hybrid phase-1 budget (2000 steps, `op.py:1107-1108`) ended it at 4660 with
-  longdy 0.58 [M]; with the bottom-up seed it certifies at 7924, longdy 0.087 [M, daw, one core]. The budget stays
+  longdy 0.58 [M]; the bottom-up seed made it certify (7801 steps, longdy 0.058, with the dense Jacobian
+  projection); the entry-table projection (roundoff only) lets the budget end it again at 4280 steps, longdy 0.998:
+  roundoff sensitivity [M, daw CPU, 4 cores, both on the same tree]. The budget stays
   VULCAN 3's (the maintainer decided): a stated limit.
 - `oracle.yml` is `workflow_dispatch` only; last green dispatch at `eb13008` (the oracle job 10 min, each step-count job under 14, the three full-tier
   shards 29-53 min) [M]. At `ff73d93` the runner's step counts were HD189 1580 / 1495, HD209 1211 / 1206, W39b 1082 / 1084. At `ae17ec8` the full tier
@@ -77,6 +79,7 @@ bitwise equal to solo runs (maintainer decision); the parity gates are solo runs
 | `run_queue` lane refill | API | bitwise `run_batch` if `n_lanes >= n_jobs`; else 5.1e-13 photo off, 7.0e-4 on | see the lane-count row |
 | `_QUEUE_STOP_FIELDS` (stop gradient of certificate-only lane fields) | on | bitwise | XLA:CPU temp 588 -> 330 MiB at 2 lanes |
 | `run_jvp` direction axis | on | D=6 primal bitwise; stacked vs single 1.9e-16 | retrieval cold gradient 2.74x the primal at 132 lanes (op-count floor ~1.5x) |
+| Atom projection on the Jacobian entry table (`chem.chem_jac_projected`): left-to-right chains per (atom, column), reservoir rows appended, one gather; replaces two dense einsums and a scatter-add. Zero atom counts and zero inverse counts stay in the chains, so a non-finite entry reaches the same reservoir cells as the dense product (`test_hd209_jacobian_projection_uses_same_reservoir_rows`) | with the projection | summation order only: gates kept on `fast` and `reference`; W39b short job y within 2.9e-5 of the dense form (`fast` vs `ffi` 6.2e-5); 512 perturbed W39b jobs all certify, one +1 accept (231092 -> 231093); HD189_vulcan3 ends at the hybrid phase-1 budget, 4280 steps, longdy 0.998, against 7801 certified with the dense form on the same tree [M, daw, one core] | daw RTX 6000 Ada `ffi`, 256 lanes: kernel time 239.0 -> 215.5 ms/tick (1.11x), peak 24.4 -> 22.4 GB; CPU HD189 CLI 65.1 -> 57.0 s (one run each) [M] |
 | Gather-table analytical Jacobian (`chem._jac_gather_tables`, `_left_to_right_sum_axis1`) | on | bitwise vs the old chunked scatter on every case measured (not a general identity) | assembly 2.3-2.5x, primal step 1.3x (CPU); GH200 primal 1.13x, gradient 1.03x; temp buffers halved |
 | Jacobian powers only on the stoich >= 2 slots, a stoich-1 factor is y (`chem._jac_pow_tables`) | always | CPU bitwise: HD189 / HD209 / W39b-paper CLI runs (daw), the HD189 photo-off and W39b converged fixtures byte-identical (arm64), J with its jvp and vjp at 2%-zeroed cells, a 4-lane vmap and the step's jvp (daw); the J vjp's k-cotangent was 1 ulp off in <= 7 of 131850 entries at perturbed states; GPU unmeasured (not tracked, the maintainer decided) | Jacobian 4.4x (daw, HD189 converged, 7.54 -> 1.71 ms); with the chunk-runner change, fresh HD189 CLI 93.6 -> 74.2 s, 1.26x (daw, one core, 3-run medians) |
 | Repair tridiagonal as rolled pivoted scans (`jax_step._tridiagonal_solve`, unroll 8) | on | LAPACK dgtsv to roundoff; bitwise on the gates | GH200 `ffi` gradient 343.0 -> 151.8 ms/step at 132 lanes |
@@ -151,7 +154,7 @@ Convergence and certificate
 Integrator
 - Atom-conservation projection of the chemistry RHS and Jacobian onto fixed
   reservoirs (H2, H2O, CO, N2, H2S): `jax_step._project_chem_rhs` /
-  `_project_chem_jac` (`jax_step.py:116-135`, applied at :141, :650, :707); on
+  `chem.chem_jac_projected` (tables `jax_step._CHEM_JAC_PROJECTION`); on
   whenever the network carries the reservoirs (every shipped config). Reason: XLA
   FMA reordering leaves a per-layer atom residual (~5e-13 per step). Effect:
   HD189 median difference to upstream 7.3e-6 with it, 3.9e-4 without. From
@@ -247,7 +250,7 @@ Inputs and data
   (`test_hot_layers_do_not_depend_on_the_cold_layers_above`). Effect of the change [M, daw CPU, one core,
   `d356d6b` plus the change]: HD189, HD209 and W39b keep 1495, 1206 and 1084 steps (seeds 4e-9 dex apart);
   K2-18b keeps 1876 and its converged column moves by at most 0.0075 dex, its warm layers above the 210 K minimum
-  agreeing to 7e-11; HD189_vulcan3 certifies at 7924 steps, longdy 0.087 (4660 uncertified before). Jupiter's
+  agreeing to 7e-11; HD189_vulcan3 then certified (4660 uncertified before; current count in "Current state"). Jupiter's
   column also moves, but not because of the seed alone ("Earth and K2-18b").
 - EQ seed, cold layers are not settled, 249 K included (known limit; 225 K is where the solve breaks down, not where it becomes right) [M, laptop CPU]: there the bottom-up scan and a
   per-layer cold start (`vmap_cold`) differ by up to 29 dex above 1e-20 on Jupiter (249 K: N2 7.9e-14 against
@@ -1443,15 +1446,14 @@ packaged default's load) and is never refused.
 - A whole-loop command buffer for `ffi` (GH200 host syncs are GPU waits, 82% of
   API time) and caching the transport coefficients (XLA fusions 12% of primal
   kernel time): declined by the maintainer.
-- GPU glue under `ffi`, runtime patches in `scratch/fusion/` awaiting the maintainer [M, daw RTX 6000 Ada, 256 lanes,
-  W39b short job, one code state bracketed by bitwise-equal baselines]: (a) the atom projection on the Jacobian entry
-  table (about +45 lines, general) 1.13x, peak memory 24.4 -> 22.5 GB; (b) with a Pallas-Triton two-stream sweep that
-  also gates and freezes the photolysis fields in place (about 200 lines, GPU only, no jvp rule yet) 1.37x, 19.9 GB;
-  (c) plus reciprocal divides 1.42x. Same ticks and accepts on the short job; 512 perturbed jobs all keep their step
-  counts against the baseline (one job +1 accept under (a) alone). Not bitwise: y moves 3e-5 on the short job against
-  6.2e-5 between `fast` and `ffi`. Owed before landing: the step-count gates, vulcan-forward's
-  `test_queue_is_differentiable`, a GH200 measurement; (b) needs a `custom_jvp` and a test that it agrees with the
-  XLA form, and keeps a non-finite lane's photolysis fields at this tick's values.
+- GPU glue under `ffi`, Pallas parts, runtime patches in `scratch/fusion/` awaiting the maintainer [M, daw RTX 6000 Ada,
+  256 lanes, W39b short job, one code state bracketed by bitwise-equal baselines, on top of the entry-table projection
+  now in "Efficiency program"]: (b) a Pallas-Triton two-stream sweep that also gates and freezes the photolysis fields in
+  place (about 200 lines, GPU only, no jvp rule yet) 1.37x against the dense-projection baseline, 19.9 GB; (c) plus
+  reciprocal divides 1.42x. Same ticks and accepts on the short job; 512 perturbed jobs keep their step counts. Owed
+  before landing: the step-count gates, vulcan-forward's `test_queue_is_differentiable`, a GH200 measurement; (b) needs
+  a `custom_jvp` and a test that it agrees with the XLA form, and keeps a non-finite lane's photolysis fields at this
+  tick's values.
 
 ## Do not retry
 

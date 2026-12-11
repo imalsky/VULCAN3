@@ -549,7 +549,7 @@ intentional_divergences:
       reservoirs (every shipped config), and it changes the solution: HD189's
       median difference to upstream is 7.3e-6 with it and 3.9e-4 without.
       Notes "Differences from VULCAN master", Integrator.
-    recorded_in: src/vulcan3/jax_step.py::_project_chem_rhs, _project_chem_jac; tests/test_atom_conservation_projection.py
+    recorded_in: src/vulcan3/jax_step.py::_project_chem_rhs; src/vulcan3/chem.py::chem_jac_projected; tests/test_atom_conservation_projection.py
 
   ros2_stage_repair:
     reason: >-
