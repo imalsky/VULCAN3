@@ -80,7 +80,7 @@ bitwise equal to solo runs (maintainer decision); the parity gates are solo runs
 | Gather-table analytical Jacobian (`chem._jac_gather_tables`, `_left_to_right_sum_axis1`) | on | bitwise vs the old chunked scatter on every case measured (not a general identity) | assembly 2.3-2.5x, primal step 1.3x (CPU); GH200 primal 1.13x, gradient 1.03x; temp buffers halved |
 | Jacobian powers only on the stoich >= 2 slots, a stoich-1 factor is y (`chem._jac_pow_tables`) | always | CPU bitwise: HD189 / HD209 / W39b-paper CLI runs (daw), the HD189 photo-off and W39b converged fixtures byte-identical (arm64), J with its jvp and vjp at 2%-zeroed cells, a 4-lane vmap and the step's jvp (daw); the J vjp's k-cotangent was 1 ulp off in <= 7 of 131850 entries at perturbed states; GPU unmeasured (not tracked, the maintainer decided) | Jacobian 4.4x (daw, HD189 converged, 7.54 -> 1.71 ms); with the chunk-runner change, fresh HD189 CLI 93.6 -> 74.2 s, 1.26x (daw, one core, 3-run medians) |
 | Repair tridiagonal as rolled pivoted scans (`jax_step._tridiagonal_solve`, unroll 8) | on | LAPACK dgtsv to roundoff; bitwise on the gates | GH200 `ffi` gradient 343.0 -> 151.8 ms/step at 132 lanes |
-| Two-stream sweeps as `lax.associative_scan` | on | 1.9e-16 vs the sequential sweep | not recorded |
+| Two-stream sweeps as `lax.associative_scan` | on | 1.9e-16 vs the sequential sweep; on 96 perturbed W39b lanes aflux 5e-13 of each column's maximum, 8e-9 per cell | not recorded |
 | ExoGibbs EQ seed per lane (`custom_vmap` + `lax.map`) | on | lane bitwise independent of batch width | CPU batched seeding 1.0-1.5x slower (accepted) |
 
 Kernel limit [M]: the factor is latency-bound on the serial pivot chain (89 steps per layer x 62 layers): ~7% of FP64
@@ -1443,6 +1443,15 @@ packaged default's load) and is never refused.
 - A whole-loop command buffer for `ffi` (GH200 host syncs are GPU waits, 82% of
   API time) and caching the transport coefficients (XLA fusions 12% of primal
   kernel time): declined by the maintainer.
+- GPU glue under `ffi`, runtime patches in `scratch/fusion/` awaiting the maintainer [M, daw RTX 6000 Ada, 256 lanes,
+  W39b short job, one code state bracketed by bitwise-equal baselines]: (a) the atom projection on the Jacobian entry
+  table (about +45 lines, general) 1.13x, peak memory 24.4 -> 22.5 GB; (b) with a Pallas-Triton two-stream sweep that
+  also gates and freezes the photolysis fields in place (about 200 lines, GPU only, no jvp rule yet) 1.37x, 19.9 GB;
+  (c) plus reciprocal divides 1.42x. Same ticks and accepts on the short job; 512 perturbed jobs all keep their step
+  counts against the baseline (one job +1 accept under (a) alone). Not bitwise: y moves 3e-5 on the short job against
+  6.2e-5 between `fast` and `ffi`. Owed before landing: the step-count gates, vulcan-forward's
+  `test_queue_is_differentiable`, a GH200 measurement; (b) needs a `custom_jvp` and a test that it agrees with the
+  XLA form, and keeps a non-finite lane's photolysis fields at this tick's values.
 
 ## Do not retry
 
@@ -1493,7 +1502,9 @@ Linear solver and precision
 - Kernel restructurings (one-barrier owner-warp LU 0.89-1.03x, batched rank-1 update 0.90-1.04x, register-resident inverse at 253 registers, DMMA not bitwise, TMA): the factor gains only from more lanes per SM.
 - Summing the gather-table Jacobian with a `reduce`: XLA orders a reduce per program, so batch and queue disagreed by one accepted step (122 vs 121).
 - Fusing the step's two sign reductions into one `jnp.min`: a NaN plus a negative reclassifies a rejected step.
-- Bitwise per-step rewrites not worth a change (daw, HD189, one core): the Jacobian projection's scatter-add as a `where` (Jacobian + projection 3.22 -> 2.98 ms of a 21 ms step), the dense placement from the transposed entries (no gain), `(1 - w0) ** 0.5` as `sqrt` in the two-stream flux (0.32 vs 0.34 ms).
+- Skipping the photolysis select at `_loop_body` line 93: it is fused with the freeze, so no pass goes, and it is wrong
+  on retrying lanes: the flux reads the previous `dflux_u`, so 256 of 512 staggered jobs moved (y up to 1.3e-4).
+- Bitwise per-step rewrites not worth a change (daw, HD189, one core): the Jacobian projection's scatter-add as a `where` (Jacobian + projection 3.22 -> 2.98 ms of a 21 ms step), the dense placement from the transposed entries (no gain; also none on the daw GPU at 256 lanes: XLA picks layouts from the consumers), `(1 - w0) ** 0.5` as `sqrt` in the two-stream flux (0.32 vs 0.34 ms).
 
 Stage repair and certificates
 - The repair at dt >= 1e17 or `dt_max` uncapped: the correction tridiagonal is as singular as the stage system.
