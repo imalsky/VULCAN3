@@ -10,7 +10,10 @@
 # HD189 only: the VULCAN 2.0 side runs the pinned clone's own vulcan_cfg.py, which
 # is HD189's (atmosphere, stellar flux, radius, 120 layers), swapping only the
 # network, so HD209 or W39b would time VULCAN 2.0 on HD189's inputs against
-# VULCAN-JAX on the planet's own and report the two as one case.
+# VULCAN-JAX on the planet's own and report the two as one case. The copy carries
+# the declared code and data deltas (tests/oracle.py), so both codes read the same
+# network and thermo, and VULCAN 2.0 runs at PYTHONHASHSEED=0: its trajectory
+# depends on set order.
 
 set -euo pipefail
 
@@ -85,8 +88,8 @@ W="$OUT/master_$P"; mkdir -p "$W/output" "$W/plot"
 for d in atm thermo fastchem_vulcan; do cp -R "$MASTER/$d" "$W/$d"; done
 cp "$MASTER"/*.py "$W/"
 [ -e "$W/fastchem_vulcan/fastchem" ] || cp "$FASTCHEM_BIN" "$W/fastchem_vulcan/fastchem"
-# declared upstream correction(s) on this scratch copy only (tests/oracle.py ORACLE_CODE_DELTAS)
-PYTHONPATH="$JAX_REPO/tests" "$PY" -c 'import sys, pathlib, oracle; print("oracle deltas:", oracle.apply_code_deltas(pathlib.Path(sys.argv[1])), file=sys.stderr)' "$W"
+# declared upstream corrections on this scratch copy only (tests/oracle.py ORACLE_CODE_DELTAS, ORACLE_DATA_DELTAS)
+PYTHONPATH="$JAX_REPO/tests" "$PY" -c 'import sys, pathlib, oracle; w = pathlib.Path(sys.argv[1]); print("oracle deltas:", oracle.apply_code_deltas(w), oracle.apply_data_deltas(w), file=sys.stderr)' "$W"
 "$PY" - "$W/vulcan_cfg.py" "$NETWORK" <<'PYEOF'
 import re, sys, pathlib
 p, net = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -96,7 +99,7 @@ for k in ("use_print_prog", "use_live_plot", "use_live_flux", "use_plot_end", "u
     t = re.sub(rf"^{k}\s*=.*$", f"{k} = False", t, flags=re.M)
 p.write_text(t)
 PYEOF
-read -r m_real m_user m_sys < <(cd "$W" && timed "$W/run.log" "$PY" vulcan.py)
+read -r m_real m_user m_sys < <(cd "$W" && PYTHONHASHSEED=0 timed "$W/run.log" "$PY" vulcan.py)
 m_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$W/run.log" | grep -oE '[0-9]+' | head -1 || true)
 m_ratio=$(awk "BEGIN{printf \"%.2f\", ($m_user+$m_sys)/$m_real}")
 printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN2.0" "$m_real" "$m_user" "$m_sys" "$m_ratio" "${m_steps:-?}" | tee -a "$OUT/summary.txt"

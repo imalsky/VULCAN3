@@ -617,7 +617,8 @@ Rules whose evidence has no section of its own.
   under vmap); the dt controller amplifies that to 1e-2 in y within 150 steps on a marginal column. The EQ seed,
   vmapped, summed in another order (4.1e-15), hence `custom_vmap` + `lax.map`.
 - Wall-time ratios need `user+sys ~ real`: `tools/bench_table1.sh` enforces it, HD189 only. Its VULCAN 2 runs the clone's root `vulcan_cfg.py`
-  (HD189's inputs, but nz 120 and adaptive rtol 0.25), so its step count is not the shipped case's.
+  (HD189's inputs, but nz 120 and adaptive rtol 0.25), so its step count is not the shipped case's. Its copy carries the declared code and data deltas and runs at
+  `PYTHONHASHSEED=0`, so both codes read the same network and thermo; no Table 1 count is measured under that protocol.
 - Step counts against VULCAN 2 (oracle.md "Step counts") [M], free convergence, daw x86-64 CPU, vulcan3 at `9ee5df8`,
   exoclime@80f75b9 with the declared code and data deltas, `PYTHONHASHSEED=0`: VULCAN 2 / vulcan3 HD189 1590 / 1495
   (0.940; VULCAN 2 repeated 1590), HD209 1211 / 1206 (0.996), W39b 1082 / 1084 (1.002).
@@ -1265,9 +1266,7 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
 - `exoclime/VULCAN` redirects to the VULCAN 3 line (its `vulcan_cfg.py` is
   byte-identical to `vulcan3_vm_branch`): the pinned clones are the only VULCAN 2
   reference.
-- Declared code deltas (`tests/oracle.py`) also reach `bench_table1.sh`'s scratch copy; its data deltas and
-  `PYTHONHASHSEED=0` do not (todo).
-  Master's 20-step trajectory depends on the hash seed, so oracle subprocesses pin
+- Master's 20-step trajectory depends on the hash seed, so oracle subprocesses and `bench_table1.sh` pin
   `PYTHONHASHSEED=0`.
 - Upstream changed `NCHO_photo_network.txt`, `SNCHO_photo_network.txt`,
   `all_compose.txt` and the HD189 / HD209 Kzz files after 80f75b9; the port keeps
@@ -1398,6 +1397,11 @@ packaged default's load) and is never refused.
   1e-20 with 0 dex over the one cell left (`tests/test_compare_vul.py`). Any single crossing is not refused, so a
   species near the floor does not fail a healthy pair. The VULCAN 2 / vulcan3 pairs for HD189, HD209 and W39b print
   the same table and exit 0 before and after; none has a cell that crosses the floor in either direction [M].
+- The maintainer decided: `tools/bench_table1.sh` applies `oracle.apply_data_deltas` beside `apply_code_deltas` and
+  runs VULCAN 2 at `PYTHONHASHSEED=0`, because it timed VULCAN 2 on upstream's network and thermo files against
+  vulcan3 on the corrected ones, and with an unpinned seed its step count could change between runs. A dry copy
+  of the pinned clone with both deltas holds the vendored `NCHO_photo_network.txt`, `all_compose.txt`, `N_2D` and
+  `HNO3` byte for byte [M]. The benchmark has not been rerun on the new protocol ("Evidence behind the numerical rules").
 
 ## Known and deliberately untracked
 
