@@ -562,6 +562,9 @@ ledger" or the named repo's notes.
   seed direction [M]; HD209 and W39b do not. Three full-tier HD189 subprocess tests timed out that way under `-n 6` on
   12 cores. With `OMP_NUM_THREADS=1` and `XLA_FLAGS="--xla_cpu_multi_thread_eigen=false
   intra_op_parallelism_threads=1"` the gate and matched-step tests pass in 10 min. Cause not found.
+- With multi-threaded Eigen on daw the vmapped Ros2 step's `sol` is bitwise the single step's, and `yk2` differs by
+  one ulp of `sol` at one HD189 cell (layer 149, species 2), the same cell on every run, where the single step's delta
+  is an exact 0; single-threaded both are bitwise [M]. `tests/test_vmap_step.py` holds delta on the scale of `sol`.
 - The `use_print_prog` progress block (`legacy_io.Output.print_prog`) goes through `logging` at INFO. The CLI configures
   logging to stdout, so it still prints there; a Python-API caller sees it only with a handler at INFO.
 

@@ -29,8 +29,15 @@ def test_vmapped_step_matches_single_step(hd189_state):
     vstep = jax.jit(jax.vmap(js_mod.jax_ros2_step, in_axes=(0, 0, None, None, None)))
     batched = vstep(jnp.stack([y0] * batch), jnp.stack([k_arr] * batch), dt, atm_static, net_jax)
 
-    # The solution and the truncation-error array the step controller reads.
-    for name, got, ref in zip(("sol", "delta"), batched, single, strict=False):
-        for b in range(batch):
-            err = relerr(np.asarray(got)[b], ref)
-            assert err < 1e-12, (name, b, err)
+    # The solution, and the truncation-error array the step controller reads. delta = |sol - yk2| cancels to roundoff
+    # where the two stage solutions agree: with multi-threaded Eigen the batched program rounds yk2 one ulp of sol
+    # away from the single step's at one HD189 cell, where delta is an exact 0, so delta's own relative error is of
+    # order 1 there. The controller reads delta / sol (`_step_control._make_delta_ratio_fn`), so delta is held on the
+    # scale of sol: yk2 to the same 1e-12 as sol.
+    sol_ref, delta_ref = (np.asarray(a) for a in single)
+    for b in range(batch):
+        sol_b, delta_b = (np.asarray(a)[b] for a in batched)
+        err = relerr(sol_b, sol_ref)
+        assert err < 1e-12, ("sol", b, err)
+        err = float(np.max(np.abs(delta_b - delta_ref) / np.maximum(np.abs(sol_ref), 1e-30)))
+        assert err < 1e-12, ("delta", b, err)
