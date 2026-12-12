@@ -49,6 +49,20 @@ def test_const_mix_matches_reference():
     np.testing.assert_allclose(ymix.sum(axis=1), 1.0, rtol=RTOL, atol=0.0)
 
 
+def test_eq_seed_lists_the_charged_species_under_use_ion(monkeypatch):
+    """With `use_ion` on, the EQ seed returns the ions: an empty list made every EQ ion run raise."""
+    from types import SimpleNamespace
+
+    from vulcan3 import ini_abun
+
+    monkeypatch.setattr(ini_abun, "eq_column", lambda *_: np.zeros((2, 3)))
+    monkeypatch.setattr(ini_abun, "_charged_species", lambda: ["H2O+"])
+    atm = SimpleNamespace(pco=None, Tco=None, M=None)
+    for use_ion, expected in ((True, ["H2O+"]), (False, [])):
+        monkeypatch.setattr(ini_abun, "_CFG", SimpleNamespace(use_ion=use_ion))
+        assert ini_abun._load_eq_y(atm)[1] == expected
+
+
 # vulcan_ini mode: pickle round-trip against an existing `.vul` file.
 
 

@@ -680,8 +680,8 @@ def eq_column(pco: np.ndarray | jnp.ndarray, Tco: np.ndarray | jnp.ndarray, M: n
 
 
 def _load_eq_y(data_atm: types.SimpleNamespace) -> tuple[np.ndarray, list[str]]:
-    """Seed the atmosphere's own T-P at the config's elemental abundances."""
-    return eq_column(data_atm.pco, data_atm.Tco, data_atm.M), []
+    """Seed the atmosphere's own T-P at the config's elemental abundances, as build_atm.py:150-166 lists the ions."""
+    return eq_column(data_atm.pco, data_atm.Tco, data_atm.M), (_charged_species() if _CFG.use_ion is True else [])
 
 
 def _load_vulcan_ini_y(data_atm: types.SimpleNamespace) -> tuple[np.ndarray, list[str]]:
