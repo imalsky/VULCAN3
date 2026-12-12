@@ -15,6 +15,7 @@ dict, and parameter fields are synthesised at pickle time from the typed
 from __future__ import annotations
 
 import logging
+import os
 import pickle
 import time
 import warnings
@@ -339,8 +340,9 @@ class Output:
         target_dir.mkdir(parents=True, exist_ok=True)
         output_file = target_dir / out_name
 
-        # Written beside and renamed, so a kill during the dump leaves the previous .vul whole.
-        partial = output_file.with_name(output_file.name + ".partial")
+        # Written beside and renamed, so a kill during the dump leaves the previous .vul whole. The pid keeps two runs
+        # that share a name from writing one file and from moving it out from under each other.
+        partial = output_file.with_name(f"{output_file.name}.{os.getpid()}.partial")
         with partial.open("wb") as outfile:
             pickle.dump(
                 {"variable": var_save, "atm": atm_save, "parameter": para_save},

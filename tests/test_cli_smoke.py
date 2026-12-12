@@ -159,3 +159,25 @@ def test_a_failed_dump_leaves_the_previous_vul_whole(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="disk full"):
         out.save_out(None, str(tmp_path))
     assert vul.read_bytes() == b"previous run"
+
+
+def test_two_runs_with_one_out_name_write_separate_temporary_files(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    from vulcan3 import legacy_io
+
+    written = []
+
+    def record(_obj, outfile, **_kwargs):
+        written.append(outfile.name)
+
+    monkeypatch.setattr(legacy_io, "_synthesize_save_dicts", lambda *_: ({}, {}, {}))
+    monkeypatch.setattr(legacy_io.pickle, "dump", record)
+    out = legacy_io.Output.__new__(legacy_io.Output)
+    out._cfg = SimpleNamespace(output_dir="output/", out_name="run.vul")
+    for pid in (101, 102):
+        monkeypatch.setattr(os, "getpid", lambda pid=pid: pid)
+        out.save_out(None, str(tmp_path))
+    assert len(set(written)) == 2
+    assert (tmp_path / "output" / "run.vul").is_file()
