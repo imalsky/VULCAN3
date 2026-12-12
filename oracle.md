@@ -74,8 +74,8 @@ and step counts move by small amounts. A correct run is inside the tolerances se
   differences at about 1e-6.
 - **Standalone.** vulcan3 runs from its own package: its data is vendored, it needs no sibling repo at
   run time, and its runtime dependencies are jax, numpy, scipy, PyYAML and exogibbs.
-- **Inputs are pinned.** Every vendored input file is hash-pinned (`tests/science_sources.yaml`), so a
-  changed input is a declared change.
+- **Inputs are pinned.** The inputs the shipped configs name are hash-pinned (`tests/science_sources.yaml`), so a
+  changed one is a declared change.
 - **Output VULCAN 2's tools read.** A run writes a `.vul` pickle with VULCAN 2's three top-level keys
   and the same public keys, shapes and dtypes, so VULCAN 2's plotting scripts load it. Byte identity
   is not a goal.
