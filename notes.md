@@ -1407,9 +1407,10 @@ packaged default's load) and is never refused.
   shipped config is one: every config with `use_settling` on also has `use_condense` on (Earth, Jupiter, K2-18b) [M].
   The fix, if ever wanted, is the gas mask from `_build_statics.gas_mask` whenever `non_gas_sp` is set ("Adjoint record").
 - The maintainer decided: `oracle.md` "Inputs are pinned" covers the inputs the shipped configs name, not every
-  vendored file, because `tests/science_sources.yaml` pins 33 of the 349 files under `thermo/` and `atm/` (unpinned:
+  vendored file, because `tests/science_sources.yaml` pins 34 of the 349 files under `thermo/` and `atm/` (unpinned:
   117 NASA-9 files, most photo cross sections, seven networks) and the pin test and `audit_master_parity.py` read
-  only those 33. One file a shipped config names is not among them: K2-18b's `sflux-GJ436.txt` [M] (todo.md).
+  only those 34. Every file a shipped config names is pinned; K2-18b's `sflux-GJ436.txt`, the last one added, is
+  byte-identical to the `vulcan2_ncho` oracle's [M].
 
 ## Known and deliberately untracked
 

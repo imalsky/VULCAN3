@@ -276,6 +276,10 @@ supported_inputs:
     sha256: 30a959ea781b633d6659075c70bd023aadecad21a615bee1c646e2b7c4061b9b
     oracle: vulcan2_ncho
 
+  atm/stellar_flux/sflux-GJ436.txt:
+    sha256: 15f67b858e7766a46512e93c1cc9a286035bce5d895d88ce58a256a84d3bd4d8
+    oracle: vulcan2_ncho
+
   atm/stellar_flux/sflux-W39b_Tsai2023.txt:
     sha256: 7746f9c874101975f4bd33717f8b1fabd47498cf0e19f20f87a7175e8f6c6de0
     oracle: vulcan3_vm_branch
