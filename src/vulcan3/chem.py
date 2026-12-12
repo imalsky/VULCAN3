@@ -222,7 +222,7 @@ def chem_jac_entries(
     # XLA:CPU (x86-64 and arm64 measured) pow(y, 1) returns y for every
     # normal y, and a subnormal y meets only multiplies, which XLA:CPU
     # flushes to the same signed zero, so this is bitwise the full-table form
-    # there; on a GPU that is not measured (todo.md).
+    # there; on a GPU that is not measured (notes "Efficiency program").
     pr, ps, pplace = net.jac_pow
     y_p = y_r[pr, ps]  # [n_pow, nz]
     st_p = net.reactant_stoich[pr, ps][:, None]
