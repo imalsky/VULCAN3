@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import math
+import numbers
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -33,7 +34,23 @@ __all__ = [
 
 # Knobs read as lists or mappings throughout setup and the runner: `null` in a config is not "empty".
 _LIST_KNOBS = ("condense_sp", "non_gas_sp", "fix_species", "T_cross_sp", "scat_sp", "use_fix_sp_bot", "remove_list")
+# Knobs whose entries (or mapping keys) are species names; `_validate_list_shapes` refuses anything else.
+_NAME_KNOBS = (
+    "condense_sp",
+    "non_gas_sp",
+    "fix_species",
+    "T_cross_sp",
+    "scat_sp",
+    "use_fix_sp_bot",
+    "const_mix",
+    "conver_ignore",
+    "diff_esc",
+    "plot_spec",
+    "use_relax",
+)
 
+
+_HEADER = "Unsupported or invalid VULCAN3 runtime configuration:\n- "
 
 # Rejections before a force-accept; `_loop_body._decide_step`. The one value allowed.
 _RETRY_BUDGET = 110
@@ -73,6 +90,36 @@ def refuse_missing_atoms(atom_ini: np.ndarray, atom_order: Sequence[str]) -> Non
             f"the column holds no {', '.join(atoms)}{where}: a conserved atom's relative loss is then 0/0, so no trial "
             f"could be accepted. Add it to `loss_ex`, or give the column some."
         )
+
+
+def _validate_list_shapes(cfg: Config) -> list[str]:
+    """Errors for a list knob that is null, a bare string, or holds entries that are not names (or, for ids, integers).
+
+    A bare string is read letter by letter (`CO` as C and O), and YAML 1.1 reads an unquoted `NO`, `ON` or `OFF` as a
+    boolean, so the later membership checks would name `False` and not the cause.
+    """
+    errors: list[str] = []
+    for key in dict.fromkeys((*_LIST_KNOBS, *_NAME_KNOBS)):
+        value = getattr(cfg, key)
+        if value is None:
+            if key in _LIST_KNOBS:
+                errors.append(f"{key} is None: set an empty list or mapping.")
+        elif isinstance(value, str):
+            errors.append(f"{key}={value!r} is a bare string, read letter by letter: write a list, [{value}].")
+        elif key == "remove_list":
+            bad = [
+                i for i in value if isinstance(i, bool) or not (isinstance(i, numbers.Real) and float(i).is_integer())
+            ]
+            if bad:
+                errors.append(f"remove_list entries {bad} must be integer reaction ids, written without quotes.")
+        else:
+            bad = [sp for sp in value if not isinstance(sp, str)]
+            if bad:
+                errors.append(
+                    f"{key} entries {bad} are not species names: YAML reads an unquoted NO, ON, OFF or YES as a "
+                    "boolean. Quote the name, as 'NO'."
+                )
+    return errors
 
 
 def _validate_abundance_preset(cfg: Config) -> list[str]:
@@ -225,6 +272,40 @@ def _as_float(raw: Any) -> float:
         return math.nan
 
 
+def _validate_run_knobs(cfg: Config) -> list[str]:
+    """Errors for nz, the steady-state look-back, the orbit and the analytic Kzz knobs."""
+    errors: list[str] = []
+    nz = cfg.nz
+    if isinstance(nz, bool) or not isinstance(nz, numbers.Integral):
+        errors.append(f"nz={nz!r} must be an integer: write 100, not 1e2 or 100.0.")
+    elif nz < 3:
+        errors.append(
+            f"nz={nz} must be >= 3: with nz <= 2 the interface grid is "
+            "degenerate and the run completes on a meaningless column."
+        )
+    # At 1 or more the look-back slot is the one before the newest, so the test sees one step and any run reads as
+    # converged.
+    st_factor = _as_float(cfg.st_factor)
+    if not 0.0 < st_factor < 1.0:
+        errors.append(
+            f"st_factor={cfg.st_factor!r} must be a fraction in (0, 1): the steady-state test compares the state with "
+            "the one at that fraction of the run time."
+        )
+    if bool(cfg.use_photo):
+        orbit = _as_float(cfg.orbit_radius)
+        if not (math.isfinite(orbit) and orbit > 0.0):
+            errors.append(f"orbit_radius={cfg.orbit_radius!r} (AU) must be finite and > 0.")
+    # A negative Kzz is anti-diffusion; Pfunc raises K_p_lev to the 0.4 power. A file profile is checked on reading.
+    for key in {"const": ("const_Kzz",), "Pfunc": ("K_max", "K_p_lev")}.get(cfg.Kzz_prof, ()):
+        v = _as_float(getattr(cfg, key))
+        if not (math.isfinite(v) and (v > 0.0 if key == "K_p_lev" else v >= 0.0)):
+            errors.append(
+                f"{key}={getattr(cfg, key)!r} must be finite and {'> 0' if key == 'K_p_lev' else '>= 0'} "
+                f"(Kzz_prof={cfg.Kzz_prof})."
+            )
+    return errors
+
+
 def _validate_numerical_bounds(cfg: Config) -> list[str]:
     """Errors for knob values that would run to a silently wrong answer.
 
@@ -232,12 +313,6 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     convergence, a non-finite state) is left to do so.
     """
     errors: list[str] = []
-    nz = int(cfg.nz)
-    if nz < 3:
-        errors.append(
-            f"nz={nz} must be >= 3: with nz <= 2 the interface grid is "
-            "degenerate and the run completes on a meaningless column."
-        )
     P_b, P_t = float(cfg.P_b), float(cfg.P_t)
     if not P_b > P_t > 0.0:
         errors.append(
@@ -253,6 +328,7 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
         if not ((math.isfinite(v) or off) and v > 0.0):
             errors.append(f"{key}={v} must be finite and > 0.")
     errors.extend(_validate_slope_min(cfg))
+    errors.extend(_validate_run_knobs(cfg))
     floor = float(cfg.drift_mix_floor)
     if not 0.0 < floor < 1.0:
         errors.append(f"drift_mix_floor={floor:g} must be a fraction of the gas column in (0, 1).")
@@ -294,6 +370,8 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     # atom_list would be ignored without a word.
     atom_list = list(cfg.atom_list)
     loss_ex = list(cfg.loss_ex)
+    if "H" not in atom_list:
+        errors.append(f"atom_list={atom_list} must contain H: the element budget is measured relative to H.")
     if "H" in loss_ex or not set(loss_ex) <= set(atom_list):
         errors.append(
             f"loss_ex={loss_ex} must be a subset of atom_list={atom_list} "
@@ -542,11 +620,12 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
     Raises
     ------
     RuntimeConfigError
-        If a list knob is None, or any check fails; the message lists every failure.
+        If a list knob is None, a bare string or holds a non-name, or any check fails; the message lists every
+        failure.
     """
-    none_lists = [key for key in _LIST_KNOBS if getattr(cfg, key) is None]
-    if none_lists:
-        raise RuntimeConfigError(f"{none_lists} are None: set an empty list or mapping.")
+    shape_errors = _validate_list_shapes(cfg)
+    if shape_errors:
+        raise RuntimeConfigError(_HEADER + "\n- ".join(shape_errors))
     errors: list[str] = []
     species = set(chem_funs.spec_list)
 
@@ -673,7 +752,7 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
             errors.append(f"plot_spec {plot_spec} must list species of the network; not in it: {missing}.")
 
     if errors:
-        raise RuntimeConfigError("Unsupported or invalid VULCAN3 runtime configuration:\n- " + "\n- ".join(errors))
+        raise RuntimeConfigError(_HEADER + "\n- ".join(errors))
 
 
 def rate_temp_range_exposure(net: Network, Tco: jnp.ndarray) -> dict:

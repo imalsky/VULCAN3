@@ -6,9 +6,13 @@ import numpy as np
 import pytest
 
 _VALID = {
-    "atom_list": [],
+    "atom_list": ["H"],
     "loss_ex": [],
     "nz": 10,
+    "st_factor": 0.5,
+    "use_photo": False,
+    "orbit_radius": 0.03,
+    "Kzz_prof": "file",
     "P_b": 1e9,
     "P_t": 1e-2,
     "Mp": 1.9e30,
@@ -47,7 +51,6 @@ _NAN = float("nan")
 @pytest.mark.parametrize(
     "bad",
     [
-        {"nz": 2},
         {"P_b": 1e-3},
         {"P_t": 0.0},
         {"Mp": _NAN},
@@ -215,6 +218,36 @@ def _queue_without_an_array_leaf(_tmp_path, _monkeypatch):
     integ.run_queue(lambda job: job, (), 1, lambda final: final)
 
 
+def _queue_chunk_below_one(_tmp_path, _monkeypatch):
+    import numpy as np
+
+    from vulcan3._runner_queue import runner_queue
+
+    runner_queue(None, None, (np.zeros(2),), 2, 0, None, None)  # the chunk check runs before the closure is read
+
+
+def _adjoint_n_solves_below_one(_tmp_path, _monkeypatch):
+    import jax.numpy as jnp
+
+    from vulcan3.steady_state_grad import steady_state_reaction_sensitivity
+
+    steady_state_reaction_sensitivity(
+        lambda y: y.sum(), jnp.ones((2, 2)), jnp.ones((3, 2)), None, None, compo_array=jnp.ones((2, 1)),
+        dz=jnp.ones((2,)), n_solves=0,
+    )  # fmt: skip
+
+
+def _boundary_flux_row(text, n_values):
+    def call(tmp_path, _monkeypatch):
+        from vulcan3._transport_setup import _parse_bc_file
+
+        path = tmp_path / "bc.txt"
+        path.write_text(text)
+        _parse_bc_file(str(path), n_values)
+
+    return call
+
+
 def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
     from vulcan3.config import load_config
 
@@ -231,6 +264,31 @@ def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
         (_validate(remove_list=[0]), ValueError, r"remove_list ids \[0\] are not reactions"),
         (_validate(remove_list=None), ValueError, "remove_list"),
         (_validate(count_max=None), ValueError, r"count_max=None must be an integer"),
+        (_validate(count_max=float("inf")), ValueError, r"count_max=inf must be an integer"),
+        (_validate(st_factor=1.0), ValueError, r"st_factor=1\.0 must be a fraction in \(0, 1\)"),
+        (_validate(nz=2), ValueError, r"nz=2 must be >= 3"),
+        (_validate(nz=1e2), ValueError, r"nz=100\.0 must be an integer"),
+        (_validate(atom_list=["O", "C"]), ValueError, r"atom_list=\['O', 'C'\] must contain H"),
+        (_validate(use_photo=True, orbit_radius=0.0), ValueError, r"orbit_radius=0\.0 \(AU\) must be finite and > 0"),
+        (_validate(Kzz_prof="const", const_Kzz=-1e9), ValueError, r"const_Kzz=-1000000000\.0 must be finite and >= 0"),
+        (_validate(Kzz_prof="Pfunc", K_max=-1.0), ValueError, r"K_max=-1\.0 must be finite and >= 0"),
+        (_validate(Kzz_prof="Pfunc", K_p_lev=-1.0), ValueError, r"K_p_lev=-1\.0 must be finite and > 0"),
+        (_validate(conver_ignore="CO"), ValueError, r"conver_ignore='CO' is a bare string"),
+        (_validate(use_relax="NH3"), ValueError, r"use_relax='NH3' is a bare string"),
+        (_validate(diff_esc=[False]), ValueError, r"diff_esc entries \[False\] are not species names.*Quote"),
+        (
+            _validate(use_fix_sp_bot={False: 1e-6}),
+            ValueError,
+            r"use_fix_sp_bot entries \[False\] are not species names",
+        ),
+        (_validate(remove_list=["781"]), ValueError, r"remove_list entries \['781'\] must be integer"),
+        (_validate(remove_list=[781.5]), ValueError, r"remove_list entries \[781\.5\] must be integer"),
+        (_queue_chunk_below_one, ValueError, r"chunk must be an integer >= 1; got 0"),
+        (_adjoint_n_solves_below_one, ValueError, r"n_solves=0 must be an integer >= 1"),
+        (_boundary_flux_row("H 1e10\n", 2), ValueError, r"line 1 \('H 1e10'\) needs a species and 2 finite"),
+        (_boundary_flux_row("H\n", 1), ValueError, r"line 1 \('H'\) needs a species and 1 finite"),
+        (_boundary_flux_row("H nan\n", 1), ValueError, r"line 1 \('H nan'\)"),
+        (_boundary_flux_row("# c\n  # note\nH 1\n", 1), ValueError, r"line 2 \('# note'\)"),
         (_remove_row_past_the_network, ValueError, "remove_list ids"),
         (_ini_tp, ValueError, "has 4 layers, the config's nz is 10"),
         (_ini_y, ValueError, "has 4 layers, the config's nz is 10"),

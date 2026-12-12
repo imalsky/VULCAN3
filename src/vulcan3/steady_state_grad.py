@@ -37,6 +37,7 @@ from ._adjoint_core import (
     PhotoRecomputeArg,
     _adjoint_solve_core,
     _check_body_dt,
+    _check_n_solves,
     _topk_ensemble_spread,
     _warn_poor_convergence,
 )
@@ -168,9 +169,11 @@ def steady_state_reaction_sensitivity(
     Raises
     ------
     ValueError
-        On a `body_dt` outside (0, `_BODY_MAP_DT_MAX`], or a non-finite result.
+        On a `body_dt` outside (0, `_BODY_MAP_DT_MAX`], an `n_solves` that is not an integer >= 1, or a non-finite
+        result.
     """
     _check_body_dt(body_dt)
+    _check_n_solves(n_solves)
 
     # The body map holds the condensate reservoir and saturation tables
     # fixed. Rates do not move the saturation curve directly, so a
@@ -350,8 +353,8 @@ def steady_state_input_sensitivity(
     Raises
     ------
     ValueError
-        If condensation is active at the state, `rebuild(p0)` does not reproduce the converged inputs, or the
-        gradient is non-finite.
+        If condensation is active at the state, `rebuild(p0)` does not reproduce the converged inputs, `n_solves` is
+        not an integer >= 1, or the gradient is non-finite.
 
     Notes
     -----
@@ -388,6 +391,7 @@ def steady_state_input_sensitivity(
             "and validate it against FD, or disable condensation."
         )
     _check_body_dt(body_dt)
+    _check_n_solves(n_solves)
 
     # rebuild(p0) must reproduce the map the state converged under.
     k0, atm0 = rebuild(p0)

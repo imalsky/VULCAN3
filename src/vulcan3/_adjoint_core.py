@@ -153,6 +153,12 @@ def _check_body_dt(body_dt: float) -> None:
         )
 
 
+def _check_n_solves(n_solves: int) -> None:
+    """Refuse an ensemble size that is not an integer >= 1, which a clip to one solve would hide."""
+    if int(n_solves) != n_solves or n_solves < 1:
+        raise ValueError(f"n_solves={n_solves!r} must be an integer >= 1: pass 1 for a single solve.")
+
+
 class BodyTerms(NamedTuple):
     """Optional per-step runner processes for the adjoint body map, beyond `ros2_step (+ renorm) (+ photo)`.
 
@@ -546,7 +552,7 @@ def _adjoint_solve_core(
         )
     photo_recompute_k = _resolve_photo_recompute_k(photo_recompute_k, k_arr, net)
     _guard_unmodeled_processes(y_star, k_arr, net, body_terms)
-    n_solves = max(1, int(n_solves))
+    n_solves = int(n_solves)
     apply_post, body_map_raw, body_map_k, step_fn = _make_body_map(
         y_star, k_arr, atm, net, body_dt, photo_recompute_k, body_terms
     )

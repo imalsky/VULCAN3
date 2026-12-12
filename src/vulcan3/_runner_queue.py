@@ -92,7 +92,9 @@ def runner_queue(  # noqa: C901 (one loop program)
         raise ValueError("run_queue: the job queue is empty (n_jobs = 0).")
     if n_lanes < 1:
         raise ValueError(f"run_queue: n_lanes must be >= 1; got {n_lanes}. With no lane the queue is never drained.")
-    chunk = int(max(1, min(int(chunk), n_lanes)))
+    if int(chunk) != chunk or chunk < 1:
+        raise ValueError(f"run_queue: chunk must be an integer >= 1; got {chunk!r}. Pass 1 to step one lane at a time.")
+    chunk = min(int(chunk), n_lanes)
 
     def job_at(j: jnp.ndarray) -> PyTree:
         """Job `j` with no leading axis.

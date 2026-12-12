@@ -8,6 +8,7 @@ Units: CGS throughout: T in K, pressure in dyn cm^-2, number density in cm^-3, l
 from __future__ import annotations
 
 import logging
+import math
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -617,12 +618,13 @@ def compute_mol_diff(
     }
 
 
-def _parse_bc_file(path: str) -> list[list[str]]:
-    """Read a BC text file into token rows; skip comments and blank lines; refuse a species listed twice.
+def _parse_bc_file(path: str, n_values: int) -> list[tuple[str, list[float]]]:
+    """Read a BC text file into (species, values) rows; skip comments and blank lines.
 
-    Both codes keep the last of two rows for one species, so the first would be dead.
+    Refuse a species listed twice (both codes keep the last of two rows, so the first would be dead), a row with
+    fewer than `n_values` numbers after the species, and a value that is not finite.
     """
-    rows: list[list[str]] = []
+    rows: list[tuple[str, list[float]]] = []
     first: dict[str, tuple[int, str]] = {}
     with Path(resolve_data_path(path)).open() as f:
         for lineno, line in enumerate(f, start=1):
@@ -636,7 +638,16 @@ def _parse_bc_file(path: str) -> list[list[str]]:
                     f"({line.strip()!r}); keep one row."
                 )
             first[tokens[0]] = (lineno, line.strip())
-            rows.append(tokens)
+            try:
+                values = [float(t) for t in tokens[1 : 1 + n_values]]
+            except ValueError:
+                values = []
+            if len(values) < n_values or not all(math.isfinite(v) for v in values):
+                raise ValueError(
+                    f"{path}: line {lineno} ({line.strip()!r}) needs a species and {n_values} finite number(s): "
+                    "fix the row."
+                )
+            rows.append((tokens[0], values))
     return rows
 
 
@@ -674,12 +685,12 @@ def read_bc_flux(cfg: Config, species_list: list[str]) -> dict[str, np.ndarray]:
     }
     if bool(cfg.use_topflux):
         logger.info("Using the prescribed constant top flux.")
-        for tokens in _parse_bc_file(cfg.top_BC_flux_file):
-            out["top_flux"][_bc_species_index(tokens[0], species_list, cfg.top_BC_flux_file)] = float(tokens[1])
+        for sp, (flux,) in _parse_bc_file(cfg.top_BC_flux_file, 1):
+            out["top_flux"][_bc_species_index(sp, species_list, cfg.top_BC_flux_file)] = flux
     if bool(cfg.use_botflux):
         logger.info("Using the prescribed constant bottom flux.")
-        for tokens in _parse_bc_file(cfg.bot_BC_flux_file):
-            i = _bc_species_index(tokens[0], species_list, cfg.bot_BC_flux_file)
-            out["bot_flux"][i] = float(tokens[1])
-            out["bot_vdep"][i] = float(tokens[2])
+        for sp, (flux, vdep) in _parse_bc_file(cfg.bot_BC_flux_file, 2):
+            i = _bc_species_index(sp, species_list, cfg.bot_BC_flux_file)
+            out["bot_flux"][i] = flux
+            out["bot_vdep"][i] = vdep
     return out

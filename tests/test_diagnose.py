@@ -75,3 +75,19 @@ def test_ranking_and_layers(vul):
         assert np.all(np.diff(peak) <= 0)
     with pytest.raises(ValueError, match="not a species"):
         reaction_rates(vul, "NOT_A_SPECIES")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"top": 0}, "top=0 must be >= 1"),
+        ({"top": -3}, "top=-3 must be >= 1"),
+        ({"layers": slice(5, 5)}, "selects no layer"),
+        ({"layers": slice(10_000, 20_000)}, "selects no layer"),
+    ],
+)
+def test_a_count_or_selection_that_would_rank_nothing_is_refused(vul, kwargs, match):
+    from vulcan3.diagnose import reaction_rates
+
+    with pytest.raises(ValueError, match=match):
+        reaction_rates(vul, "CH4", **kwargs)

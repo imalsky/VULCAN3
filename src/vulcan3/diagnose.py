@@ -104,7 +104,8 @@ def reaction_rates(
     Raises
     ------
     ValueError
-        If `species` is not in the run, or the network does not match the run.
+        If `species` is not in the run, the network does not match the run, `top` is below 1 or `layers` selects no
+        layer.
 
     Examples
     --------
@@ -126,7 +127,11 @@ def reaction_rates(
     if species not in net.species_idx:
         raise ValueError(f"{species!r} is not a species of the run; pick one of {list(net.species)}")
 
+    if top is not None and top < 1:
+        raise ValueError(f"top={top} must be >= 1 (or None for every reaction): a negative count drops the strongest.")
     layer_index = np.arange(len(var["y"]))[slice(None) if layers is None else layers]
+    if layer_index.size == 0:
+        raise ValueError(f"layers={layers!r} selects no layer of this {len(var['y'])}-layer run.")
     y = np.asarray(var["y"], dtype=np.float64)[layer_index]
     n_0 = np.asarray(data["atm"]["n_0"], dtype=np.float64)[layer_index]
     sp = net.species_idx[species]

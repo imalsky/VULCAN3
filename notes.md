@@ -315,6 +315,14 @@ Refused or not ported (no physics change)
   a `remove_list` id outside 1..nr (upstream's rate table is a dict, so it adds a stray key: `store.py:26`,
   `op.py:314-316`), an `out_name` without the `.vul` suffix the cfg snapshot strips, a `print_prog_num` or
   `save_evo_frq` below 1, and a `vulcan_ini` file whose layer count is not `nz` (a broadcast error upstream).
+  Settings a run would misread without a word are refused too, with the key and value: `st_factor` outside (0, 1)
+  (at 1 or more the look-back slot is the one before the newest, so any run reads as converged; upstream does the
+  same, `op.py:1031`), a list knob given as a bare string (read letter by letter) or holding a YAML boolean (an
+  unquoted `NO`), a non-integer `remove_list` id (the photolysis row map and the rate table compared it differently),
+  a negative `const_Kzz` or `K_max`, `K_p_lev` <= 0, an `atom_list` without H, a non-integer `nz`, `count_max: .inf`,
+  `orbit_radius` <= 0 under photolysis, a boundary-flux row that is short or not finite (upstream indexes it bare,
+  `build_atm.py:756-770`; an indented `#` line is still no comment there or here), and `run_queue(chunk=)`,
+  `n_solves` and `reaction_rates(top=)` below 1.
   Condensation settings upstream accepts and ignores: a condensate outside `non_gas_sp` (it diffuses as a gas), a
   `remove_list` id on a live condensation row (the rate update rewrites it), a `condense_sp` entry nothing acts on.
   A `use_relax` gas whose condensate the network lacks is refused too: it was a bare `KeyError` at setup.

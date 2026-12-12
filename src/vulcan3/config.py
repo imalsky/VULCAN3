@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import functools
 import logging
+import math
 import numbers
 import re
 import sys
@@ -348,9 +349,11 @@ def _resolve_derived(d: dict[str, Any]) -> None:
             d[key] = fn(d)
         elif d[key] is None:
             raise ValueError(f"config key {key!r} is null: state a value, or leave the key out so it is derived.")
-    if d.get("count_max") is not None:
-        # Accept scientific-notation literals (e.g. 1e4) as an integer step cap.
-        d["count_max"] = int(d["count_max"])
+    count_max = d.get("count_max")
+    if isinstance(count_max, (int, float, np.integer)) and math.isfinite(count_max) and count_max == int(count_max):
+        # Accept scientific-notation literals (e.g. 1e4) as an integer step cap; `validate_runtime_config` refuses
+        # any other float (.inf, 1.5) naming the key.
+        d["count_max"] = int(count_max)
 
 
 def load_config(name_or_path: str | os.PathLike = "default", /, **overrides: Any) -> Config:
