@@ -13,7 +13,7 @@ import numpy as np
 
 from . import chem_funs
 from ._paths import resolve_data_path
-from ._validate_numbers import _validate_numerical_bounds
+from ._validate_numbers import _as_float, _validate_numerical_bounds
 from .config import _ELEMENT_RATIO_KEY
 
 if TYPE_CHECKING:
@@ -241,7 +241,7 @@ def _validate_open_column(cfg: Config) -> list[str]:
     # The runner pins surface water only under condensation of H2O (`_build_statics.build_statics`).
     if cfg.use_sat_surfaceH2O and cfg.use_condense and "H2O" in cfg.condense_sp:
         open_by.append("use_sat_surfaceH2O")
-    if open_by and math.isfinite(float(cfg.element_budget_tol)):
+    if open_by and math.isfinite(_as_float(cfg.element_budget_tol)):
         return [
             (
                 f"{', '.join(open_by)} open the column, so element_budget_tol={cfg.element_budget_tol:g} cannot be "
@@ -326,11 +326,10 @@ def _validate_condensation(cfg: Config) -> list[str]:
             "Add them to condense_sp, or take them out of use_relax."
         )
 
-    start_ct = float(cfg.start_conden_time)
-    stop_ct = float(cfg.stop_conden_time)
-    if stop_ct < start_ct:
+    if not _as_float(cfg.start_conden_time) <= _as_float(cfg.stop_conden_time):
         errors.append(
-            f"stop_conden_time={stop_ct} < start_conden_time={start_ct}: the condensation window would never open."
+            f"stop_conden_time={cfg.stop_conden_time!r} must be a number >= "
+            f"start_conden_time={cfg.start_conden_time!r}: the condensation window would never open."
         )
 
     # Support tier: kinetics-ported condensates vs saturation-only (H2S).
@@ -429,10 +428,44 @@ def _validate_names(cfg: Config) -> list[str]:
     if bad_rows:
         errors.append(f"remove_list ids {bad_rows} are not reactions of {cfg.network!r}: give ids in [1, {nr}].")
     # The cfg snapshot and the end-of-run messages strip the 4-character suffix (legacy_io, as master does).
+    # The output folder is made, not a folder inside the name, so a path would fail after the run.
     out_name = str(cfg.out_name)
-    if not (out_name.endswith(".vul") and len(out_name) > len(".vul")):
-        errors.append(f"out_name={cfg.out_name!r} must be a file name ending in '.vul', e.g. 'run1.vul'.")
+    if not (out_name.endswith(".vul") and len(out_name) > len(".vul") and Path(out_name).name == out_name):
+        errors.append(
+            f"out_name={cfg.out_name!r} must be a file name, with no folder, ending in '.vul', e.g. 'run1.vul'. "
+            "Set output_dir for the folder."
+        )
     return errors
+
+
+def _required_paths(cfg: Config) -> list[tuple[str, str]]:
+    """Return `(key, path)` for every input file the config's switches make the run read."""
+    required_paths = [("network", cfg.network), ("com_file", cfg.com_file)]
+    # Only a file atmosphere reads atm_file (`_tp_kzz.load_TPK`; master build_atm.py:355-362).
+    if cfg.atm_type == "file":
+        required_paths.append(("atm_file", cfg.atm_file))
+    if bool(cfg.use_photo):
+        required_paths.extend(
+            [
+                ("cross_folder", cfg.cross_folder),
+                ("sflux_file", cfg.sflux_file),
+            ]
+        )
+    # A saved run or a table seeds the T-P profile (`_tp_kzz.load_TPK`) or the abundances (`ini_abun`).
+    if {"vulcan_ini", "table"} & {cfg.atm_type, cfg.ini_mix}:
+        required_paths.append(("vul_ini", cfg.vul_ini))
+    if bool(cfg.use_topflux):
+        required_paths.append(("top_BC_flux_file", cfg.top_BC_flux_file))
+    if bool(cfg.use_botflux):
+        required_paths.append(("bot_BC_flux_file", cfg.bot_BC_flux_file))
+    if cfg.ini_mix == "EQ":
+        required_paths.append(
+            (
+                "fastchem_solar_abundance_file",
+                cfg.fastchem_solar_abundance_file,
+            )
+        )
+    return required_paths
 
 
 def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per knob, in order)
@@ -539,30 +572,7 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
     errors.extend(_validate_condensation_network(cfg, chem_funs.NETWORK))
     errors.extend(_validate_diffusion_flags(cfg))
 
-    required_paths = [("network", cfg.network), ("com_file", cfg.com_file)]
-    # Only a file atmosphere reads atm_file (`_tp_kzz.load_TPK`; master build_atm.py:355-362).
-    if cfg.atm_type == "file":
-        required_paths.append(("atm_file", cfg.atm_file))
-    if bool(cfg.use_photo):
-        required_paths.extend(
-            [
-                ("cross_folder", cfg.cross_folder),
-                ("sflux_file", cfg.sflux_file),
-            ]
-        )
-    if bool(cfg.use_topflux):
-        required_paths.append(("top_BC_flux_file", cfg.top_BC_flux_file))
-    if bool(cfg.use_botflux):
-        required_paths.append(("bot_BC_flux_file", cfg.bot_BC_flux_file))
-    if cfg.ini_mix == "EQ":
-        required_paths.append(
-            (
-                "fastchem_solar_abundance_file",
-                cfg.fastchem_solar_abundance_file,
-            )
-        )
-
-    for label, rel_path in required_paths:
+    for label, rel_path in _required_paths(cfg):
         if not rel_path:
             errors.append(f"{label} is unset.")
             continue

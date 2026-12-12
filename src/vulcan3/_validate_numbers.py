@@ -6,6 +6,8 @@ import math
 import numbers
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 if TYPE_CHECKING:
     from .config import Config
 
@@ -27,6 +29,7 @@ _FINITE_POSITIVE = (
     "slope_min_floor",
     "photo_lambda_min",
     "photo_lambda_max",
+    "dttry",
 )
 # Loosest loose-branch slope threshold accepted, s^-1: 10x the shipped `slope_min_cap` and `slope_min_floor`. The slope
 # test passes vacuously once slope_min reaches yconv_min / dt_lookback, a run-time value, so no bound follows from the
@@ -46,10 +49,17 @@ _COUNTERS = (
     "print_prog_num",
     "save_evo_frq",
 )
+# Read only under `use_adapt_rtol`.
+_ADAPT_COUNTERS = ("adapt_rtol_dec_period", "adapt_rtol_inc_period")
 
 
 def _as_float(raw: Any) -> float:
-    """`float(raw)`, or NaN for a null or a non-number, so the caller's range check refuses it naming the key."""
+    """`float(raw)`, or NaN for a null, a string, a boolean or a non-number, so the caller's range check refuses it.
+
+    A numeric string would pass here and then fail late in `int()` or arithmetic, and `true` would read as 1.
+    """
+    if isinstance(raw, (str, bool, np.bool_)):
+        return math.nan
     try:
         return float(raw)
     except (TypeError, ValueError):
@@ -75,10 +85,12 @@ def _validate_run_knobs(cfg: Config) -> list[str]:
             f"st_factor={cfg.st_factor!r} must be a fraction in (0, 1): the steady-state test compares the state with "
             "the one at that fraction of the run time."
         )
+    # The stellar flux scales as (r_star / orbit_radius)^2 and the two-stream step divides by edd.
     if bool(cfg.use_photo):
-        orbit = _as_float(cfg.orbit_radius)
-        if not (math.isfinite(orbit) and orbit > 0.0):
-            errors.append(f"orbit_radius={cfg.orbit_radius!r} (AU) must be finite and > 0.")
+        for key, unit in (("orbit_radius", " (AU)"), ("r_star", " (solar radii)"), ("edd", "")):
+            v = _as_float(getattr(cfg, key))
+            if not (math.isfinite(v) and v > 0.0):
+                errors.append(f"{key}={getattr(cfg, key)!r}{unit} must be finite and > 0.")
     # A negative Kzz is anti-diffusion; Pfunc raises K_p_lev to the 0.4 power. A file profile is checked on reading.
     for key in {"const": ("const_Kzz",), "Pfunc": ("K_max", "K_p_lev")}.get(cfg.Kzz_prof, ()):
         v = _as_float(getattr(cfg, key))
@@ -97,59 +109,58 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     convergence, a non-finite state) is left to do so.
     """
     errors: list[str] = []
-    P_b, P_t = float(cfg.P_b), float(cfg.P_t)
+    P_b, P_t = _as_float(cfg.P_b), _as_float(cfg.P_t)
     if not P_b > P_t > 0.0:
         errors.append(
-            f"P_b={P_b} and P_t={P_t} (bottom and top pressure, dyne/cm^2) "
+            f"P_b={cfg.P_b!r} and P_t={cfg.P_t!r} (bottom and top pressure, dyne/cm^2) "
             "must be P_b > P_t > 0: inverted, the column has negative "
             "thickness and still runs."
         )
     # A NaN fails no `<= 0` test; gravity is G*Mp/Rp**2.
     for key in _FINITE_POSITIVE:
-        v = float(getattr(cfg, key))
+        raw = getattr(cfg, key)
+        v = _as_float(raw)
         # element_budget_tol .inf switches the budget term off (open columns); drift_tol .inf is its default.
         off = key in ("element_budget_tol", "drift_tol") and v == math.inf
         if not ((math.isfinite(v) or off) and v > 0.0):
-            errors.append(f"{key}={v} must be finite and > 0.")
+            errors.append(f"{key}={raw!r} must be finite and > 0.")
     errors.extend(_validate_slope_min(cfg))
     errors.extend(_validate_run_knobs(cfg))
-    floor = float(cfg.drift_mix_floor)
+    floor = _as_float(cfg.drift_mix_floor)
     if not 0.0 < floor < 1.0:
-        errors.append(f"drift_mix_floor={floor:g} must be a fraction of the gas column in (0, 1).")
+        errors.append(f"drift_mix_floor={cfg.drift_mix_floor!r} must be a fraction of the gas column in (0, 1).")
     # An inverted window runs on to an empty photolysis grid.
-    if not float(cfg.photo_lambda_min) < float(cfg.photo_lambda_max):
+    if not _as_float(cfg.photo_lambda_min) < _as_float(cfg.photo_lambda_max):
         errors.append(
-            f"photo_lambda_min={cfg.photo_lambda_min:g} must be < photo_lambda_max={cfg.photo_lambda_max:g} nm."
+            f"photo_lambda_min={cfg.photo_lambda_min!r} must be < photo_lambda_max={cfg.photo_lambda_max!r} nm."
         )
-    dt_min, dt_max = float(cfg.dt_min), float(cfg.dt_max)
+    dt_min, dt_max = _as_float(cfg.dt_min), _as_float(cfg.dt_max)
     if not dt_min < dt_max:
-        errors.append(f"dt_min={dt_min:g} must be < dt_max={dt_max:g}.")
+        errors.append(f"dt_min={cfg.dt_min!r} must be < dt_max={cfg.dt_max!r}.")
     # The retry budget is inert (notes "Parity ledger"): master's only give-up is dt_min. Another value, or a chain
     # that outlasts the budget, would force-accept a failed step above the floor.
-    if float(cfg.batch_max_retries) != _RETRY_BUDGET:
+    if _as_float(cfg.batch_max_retries) != _RETRY_BUDGET:
         errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
-    dt_start = max(dt_max, float(cfg.dttry))
-    dt_var_min = float(cfg.dt_var_min)
+    dt_start = max(dt_max, _as_float(cfg.dttry))
+    dt_var_min = _as_float(cfg.dt_var_min)
     if not (0.0 < dt_var_min and dt_start * dt_var_min**_RETRY_BUDGET < dt_min):
         errors.append(
-            f"dt_var_min={dt_var_min:g} and dt_min={dt_min:g} must take a reject chain from {dt_start:g} s below "
-            f"dt_min within {_RETRY_BUDGET} rejections."
+            f"dt_var_min={cfg.dt_var_min!r} and dt_min={cfg.dt_min!r} must take a reject chain from {dt_start:g} s "
+            f"below dt_min within {_RETRY_BUDGET} rejections."
         )
     # int32 in the runner; the cadences are modulo divisors there (x % 0 does not raise in XLA). A one-slot
     # conv_step look-back compares the newest state with itself (op.py:1037 caps the look-back at count - conv_step).
-    for key in _COUNTERS:
+    for key in (*_COUNTERS, *(_ADAPT_COUNTERS if bool(cfg.use_adapt_rtol) else ())):
         raw = getattr(cfg, key)
         v = _as_float(raw)
         low = 2 if key == "conv_step" else 1
         if not (math.isfinite(v) and v.is_integer() and low <= v < 2**31):
             errors.append(f"{key}={raw!r} must be an integer in [{low}, 2**31).")
     # A unit slip (degrees, percent) runs on to a plausible wrong answer.
-    sl_angle = float(cfg.sl_angle)
-    if not 0.0 <= sl_angle < math.pi / 2.0:
-        errors.append(f"sl_angle={sl_angle:g} must be in [0, pi/2) radians.")
-    humidity = float(cfg.humidity)
-    if not 0.0 <= humidity <= 1.0:
-        errors.append(f"humidity={humidity:g} must be a fraction in [0, 1].")
+    if not 0.0 <= _as_float(cfg.sl_angle) < math.pi / 2.0:
+        errors.append(f"sl_angle={cfg.sl_angle!r} must be in [0, pi/2) radians.")
+    if not 0.0 <= _as_float(cfg.humidity) <= 1.0:
+        errors.append(f"humidity={cfg.humidity!r} must be a fraction in [0, 1].")
     # The element budget is measured relative to H, and a loss_ex entry outside
     # atom_list would be ignored without a word.
     atom_list = list(cfg.atom_list)
@@ -168,10 +179,10 @@ def _validate_slope_min(cfg: Config) -> list[str]:
     """Return errors for loose-branch slope settings that change what "converged" means without a word."""
     errors: list[str] = []
     # An inverted pair runs on: the floor would override the cap.
-    if not float(cfg.slope_min_floor) <= float(cfg.slope_min_cap):
-        errors.append(f"slope_min_floor={cfg.slope_min_floor:g} must be <= slope_min_cap={cfg.slope_min_cap:g}.")
+    if not _as_float(cfg.slope_min_floor) <= _as_float(cfg.slope_min_cap):
+        errors.append(f"slope_min_floor={cfg.slope_min_floor!r} must be <= slope_min_cap={cfg.slope_min_cap!r}.")
     for key, bound in (("slope_min_cap", _SLOPE_MIN_CAP_MAX), ("slope_min_floor", _SLOPE_MIN_FLOOR_MAX)):
-        v = float(getattr(cfg, key))
+        v = _as_float(getattr(cfg, key))
         if math.isfinite(v) and v > bound:
             errors.append(
                 f"{key}={v:g} s^-1 is above {bound:g}, 10x its shipped value: so loose a slope test lets a column that "

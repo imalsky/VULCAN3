@@ -12,6 +12,8 @@ _VALID = {
     "st_factor": 0.5,
     "use_photo": False,
     "orbit_radius": 0.03,
+    "r_star": 0.8,
+    "edd": 0.5,
     "Kzz_prof": "file",
     "P_b": 1e9,
     "P_t": 1e-2,
@@ -44,6 +46,9 @@ _VALID = {
     "final_update_photo_frq": 5,
     "print_prog_num": 500,
     "save_evo_frq": 10,
+    "use_adapt_rtol": True,
+    "adapt_rtol_dec_period": 10,
+    "adapt_rtol_inc_period": 1000,
 }
 _NAN = float("nan")
 
@@ -98,10 +103,21 @@ _NAN = float("nan")
                 "hybrid_central_steps_capped",
                 "print_prog_num",
                 "save_evo_frq",
+                "adapt_rtol_dec_period",
+                "adapt_rtol_inc_period",
             )
-            for v in (0, 1.5, _NAN, 2**31)
+            # a numeric string and `true` would pass float() and fail late in int() or as a count of 1
+            for v in (0, 1.5, _NAN, 2**31, "1e2", True, None)
         ),
         {"count_max": None},
+        {"use_photo": True, "r_star": 0.0},
+        {"use_photo": True, "r_star": _NAN},
+        {"use_photo": True, "edd": None},
+        {"P_b": None},
+        {"Mp": None},
+        {"dttry": None},
+        {"sl_angle": None},
+        {"humidity": "0.5"},
     ],
     ids=repr,
 )
@@ -114,6 +130,10 @@ def test_silently_wrong_values_are_refused(bad):
     assert _validate_numerical_bounds(SimpleNamespace(**_VALID)) == []
     # A counter given as a NumPy integer, as a caller's array arithmetic makes it, is a valid count.
     assert _validate_numerical_bounds(SimpleNamespace(**{**_VALID, "count_max": np.int64(10000)})) == []
+    assert _validate_numerical_bounds(SimpleNamespace(**{**_VALID, "use_photo": True})) == []
+    # The adaptive-rtol periods are read only when the option is on.
+    off_adapt = {**_VALID, "use_adapt_rtol": False, "adapt_rtol_dec_period": 0, "adapt_rtol_inc_period": 0}
+    assert _validate_numerical_bounds(SimpleNamespace(**off_adapt)) == []
     # .inf is the budget term's documented off switch.
     off = SimpleNamespace(**{**_VALID, "element_budget_tol": float("inf")})
     assert _validate_numerical_bounds(off) == []
@@ -191,6 +211,27 @@ def _validate(**overrides):
         from vulcan3.runtime_validation import validate_runtime_config
 
         validate_runtime_config(load_config("default", **overrides))
+
+    return call
+
+
+def _conden_window(start, stop):
+    def call(_tmp_path, _monkeypatch):
+        from types import SimpleNamespace
+
+        from vulcan3.runtime_validation import _validate_condensation
+
+        cfg = SimpleNamespace(
+            use_condense=True,
+            condense_sp=["H2O"],
+            use_moldiff=True,
+            use_relax=[],
+            start_conden_time=start,
+            stop_conden_time=stop,
+        )
+        errors = _validate_condensation(cfg)
+        if errors:
+            raise ValueError("; ".join(errors))
 
     return call
 
@@ -275,12 +316,19 @@ def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("call", "error", "match"),
     [
-        (_validate(out_name="run1"), ValueError, "out_name='run1' must be a file name ending in '.vul'"),
+        (_validate(out_name="run1"), ValueError, "out_name='run1' must be a file name, with no folder, ending in"),
+        (_validate(out_name="sub/run.vul"), ValueError, "out_name='sub/run.vul' must be a file name, with no folder"),
+        (_validate(ini_mix="vulcan_ini", vul_ini="no_such.vul"), ValueError, "vul_ini='no_such.vul' does not exist"),
+        (_validate(atm_type="table", vul_ini="no_such.vul"), ValueError, "vul_ini='no_such.vul' does not exist"),
+        (_conden_window(None, 1.0), ValueError, r"stop_conden_time=1\.0 must be a number >= start_conden_time=None"),
+        (_conden_window(2.0, 1.0), ValueError, r"stop_conden_time=1\.0 must be a number >= start_conden_time=2\.0"),
         (_validate(out_name=".vul"), ValueError, "out_name='.vul'"),
         (_validate(remove_list=[0]), ValueError, r"remove_list ids \[0\] are not reactions"),
         (_validate(remove_list=None), ValueError, "remove_list"),
         (_validate(count_max=None), ValueError, r"count_max=None must be an integer"),
         (_validate(count_max=float("inf")), ValueError, r"count_max=inf must be an integer"),
+        (_validate(count_max=True), ValueError, r"count_max=True must be an integer"),
+        (_validate(count_max="1e4"), ValueError, r"count_max='1e4' must be an integer"),
         (_validate(st_factor=1.0), ValueError, r"st_factor=1\.0 must be a fraction in \(0, 1\)"),
         (_validate(nz=2), ValueError, r"nz=2 must be >= 3"),
         (_validate(nz=1e2), ValueError, r"nz=100\.0 must be an integer"),
