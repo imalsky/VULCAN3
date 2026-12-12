@@ -126,8 +126,9 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 - T-profile gradients rebuild `k_arr` via `rates_jax.build_rate_array` and the structure via `atm_setup.mu_dz_g_jax` /
   `atm_refresh.update_mu_dz_jax` and `atm_jax.mol_diff`.
 - A hybrid vm_mol result is a differentiable steady state only when `end_case == 1` and the terminal `hybrid_use_vm ==
-  0`. Condensation (upstream `master_pin`) is not differentiable-through; the autodiff entry points refuse it (notes
-  "Condensation contract (F1-F5)").
+  0`. Condensation (upstream `master_pin`) is not differentiable-through: `steady_state_input_sensitivity` refuses it,
+  the reaction adjoint warns and labels its gradient conditional on the frozen reservoir, and jvp is supported on a
+  fixed smooth branch (notes "Condensation contract (F1-F5)").
 - Keep the full-tier `test_forward_jvp_integration` (Kzz JVP vs re-converged FD); a single-step or reverse-mode check
   does not replace it (notes "Forward mode").
 
