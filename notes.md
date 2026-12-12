@@ -22,25 +22,24 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
   commit. The eight private aliases 0.19.0 kept for consumers released on 0.18.0 are gone in 0.20.0. Production: vulcan-retrieval's WASP-39b on NAS GH200s (2025 SNCHO file, ni 93; v5
   ran the 2021 file, ni 89; `ffi`, grouped RHS).
 - Step-count gates (`tests/test_step_count_gates.py`, full tier): HD189 1495, HD209 1206, W39b 1084 on x86-64 and
-  on arm64 [M] ("Parity ledger", below table A). HD189_vulcan3 is not in that test. It certified at 7601 accepted
-  steps up to `46bbac7` [M, daw, one core]; from C30 (`1c6afe1`, M as a collision partner) to `d356d6b` its upwind
-  phase converged near 2660 steps and the hybrid phase-1 budget (2000 steps, `op.py:1107-1108`) ended it at 4660 with
-  longdy 0.58 [M]; the bottom-up seed made it certify (7801 steps, longdy 0.058, with the dense Jacobian
-  projection); the entry-table projection (roundoff only) lets the budget end it again at 4280 steps, longdy 0.998
-  [M, daw CPU, 4 cores, both on the same tree]. The central phase needs about 4500-4700 steps after the flip, so the
-  2000-step budget certified only when the flip came late. With `hybrid_central_steps` 6000 (the maintainer decided,
-  "Differences from VULCAN master") it certifies at 6516 steps, longdy 0.059, flip at 2047; 10000 gives the same
+  on arm64 [M] ("Parity ledger", below table A). HD189_vulcan3 is not in that test: with `hybrid_central_steps` 6000
+  (why: "Differences from VULCAN master") it certifies at 6516 steps, longdy 0.059, flip at 2047; 10000 gives the same
   run bit for bit [M, daw, one core each, `03810b1`].
 - `oracle.yml` is `workflow_dispatch` only; last green dispatch at `eb13008` (the oracle job 10 min, each step-count job under 14, the three full-tier
   shards 29-53 min) [M]. At `ff73d93` the runner's step counts were HD189 1580 / 1495, HD209 1211 / 1206, W39b 1082 / 1084. At `ae17ec8` the full tier
   with the pinned clone gives 518 passed, 38 skipped on daw (x86-64, CPU) and 519 passed, 37 skipped on arm64 [M]; every
   skip is a GPU or arm64 case on daw and a CUDA case on arm64.
+- Normal tier at `d771ac5`: 718 passed, 105 skipped on daw (x86-64, CPU, six workers, about 4 min), the same before
+  and after the fixture rebuild [M].
 - Oracle clones (revisions in `tests/science_sources.yaml`, path in the header above) are clean on daw with `core.fileMode false`.
 - Fixtures: the tracked `FIXTURES.json` is the arm64 manifest of a laptop rebuild at the C30 code (each record
-  names its commit). daw's `tests/data` is an x86-64 rebuild; `--all` and `--verify` use the
-  gitignored `FIXTURES.x86_64.json` there. A manifest record names the run that made that file, so `--all` over
-  present files changes no record and checks each. `--verify` and `--all` never compare a record's config hashes
-  with the current configs (provenance only); the recorded hashes of every fixture differ from HEAD's (todo.md).
+  names its commit); its recorded config hashes differ from the current configs (todo.md). daw's `tests/data` is an
+  x86-64 rebuild at `d771ac5`, whose recorded config hashes equal the current configs; `--all` and `--verify` use the
+  gitignored `FIXTURES.x86_64.json` there. Against the previous daw rebuild (`331ed75`) the photo fixtures are bitwise
+  equal, and over mixing ratios above 1e-12 the W39b adjoint state moved at most 2.6e-7 dex, the HD209 state 1.3e-5 dex
+  (1206 steps) and the HD189 adjoint state 0.065 dex [M]. A manifest record names the run that made that file, so
+  `--all` over present files changes no record and checks each. `--verify` and `--all` never compare a record's config
+  hashes with the current configs (provenance only).
 
 ## Cleanup proofs
 
@@ -838,8 +837,8 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   (`steady_state_grad.SOLVER_MAP = "renorm"`, the only map: HD189 CH4 6.6% -> 0.7%, HD209 r121 35% -> 1.1%).
 - `body_dt` (HD189 CH4 r13 vs FD -0.565): 1e6 diverges; 3e6 has a 27.6%
   slow-mode bias; 1e7 (default) 0.3-6.0%, mean 3.5%; 1e8 0.5-20.6%; >= 3e8 garbage.
-- `photo_recompute_k`: W39b `OH + H2 -> H2O + H` frozen-J error 11.2-13.0% -> 0.2%. `"auto"` and `None` mean no feedback
-  and raise on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
+- `photo_recompute_k`: W39b `OH + H2 -> H2O + H` frozen-J error 11.2-13.0% -> 0.2%. `None` (the default) means no
+  feedback and raises on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
   `make_photo_recompute_k` takes the runner's mixing ratio, over the gas species when `non_gas_sp` is set; the audit's
   `_clip_dead_mask` and its scan floor (`ymix >= _AUDIT_MIN_YMIX`) do under condensation only (with `non_gas_sp` and settling alone, `make_body_terms` passes no
   gas mask, so they divide by every species and the runner by the gases: left, "Decided by the maintainer, not to be
@@ -850,7 +849,7 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   On the saved W39b and HD189 states the recompute, its VJP and the clip mask are bitwise unchanged [M].
 - HD189 calibration (n_solves 3, inner_m 250, cycles 8): mean r13 5.0% from FD, top-6 exact, `null_quality` 2.2e-5, ~27
   min warm. On the x86-64 fixture rebuilt at `2fef3c1` `null_quality` reads 7.2e-2 (r13 1.23% from FD), hence the slow
-  regression's bar 0.2. `pair_antisym` ~1 does not mean wrong. W39b needs the exact-zero mask `where(y_star > 0,
+  regression's bar 0.2; on the rebuild at `d771ac5` it is not measured. `pair_antisym` ~1 does not mean wrong. W39b needs the exact-zero mask `where(y_star > 0,
   1/y_star, 0)`.
 - The JWST tool's tabulated W39b state is refused by `audit_adjoint_scope`
   (atomic N at layer 93 in the clamped top); the forward path is the route.

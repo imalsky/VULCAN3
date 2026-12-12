@@ -34,21 +34,21 @@ The former `nega_cut` key is refused with this remedy.
 it validation logs a WARNING; under `use_vm_mol` the Jacobian's escape entry still sees it.
 
 `use_hybrid_vm_mol` runs the upwind scheme first, then flips to central differences. After the flip the run gets
-`hybrid_central_steps` (default 2000) more accepted steps if the upwind phase converged, and `hybrid_central_steps_capped`
-(default 1000) if it hit `runtime` or `count_max`, as VULCAN 3's vm_branch does; both must be positive integers. A runtime
+`hybrid_central_steps` (2000 in `default.yaml`) more accepted steps if the upwind phase converged, and
+`hybrid_central_steps_capped` (1000 in `default.yaml`) if it hit `runtime` or `count_max`, as VULCAN 3's vm_branch does; both must be positive integers. A runtime
 flip also raises `runtime` by 10 % and every flip sets `count_min` 100 steps on; those two stay fixed.
 
 `use_botflux` reads `bot_BC_flux_file`, and a row naming a species outside the network is refused. The shipped
 `atm/BC_bot_Earth.txt` names H2SO4, NO3 and HNO3, which the default network lacks: `Earth.yaml` runs it on
 `SNCHO_full_photo_network.txt`, which holds them. With another network, copy the file and delete those rows.
 
-`dt_min` (s, default 1e-15, master's is 1e-14) is the shortest step. A trial that fails there is force-accepted and keeps the previous state, so
+`dt_min` (s, 1e-15 in every shipped config, master's is 1e-14) is the shortest step. A trial that fails there is force-accepted and keeps the previous state, so
 a second such failure stops the run with `DtMinFrozenError`, which a caller that jits its solve raises itself (docs/api.md).
 Each force-accept is counted, and a run that recovers from one ends with a WARNING giving the count, where VULCAN 2
 prints a line per force-accept. That holds for `OuterLoop.__call__` and an eager call of `OuterLoop.runner`; under an
 outer jit, read `force_accept_count` off the exit carry.
 
-`sequestered_frac` (element to fraction of its bulk abundance, default `{}`, not in VULCAN 2) is the share of each
+`sequestered_frac` (element to fraction of its bulk abundance, `{}` in `default.yaml`, not in VULCAN 2) is the share of each
 element held deep in the planet by condensates of elements outside the network: silicates take O, and in cool planets
 FeS takes S, as in `{O: 0.2, S: 0.1}`. The `EQ` seed multiplies each named element X in its elemental abundances by
 `1 - sequestered_frac[X]`, once, after the preset, the `<X>_H` overrides and any per-run ratios, so the gas column holds

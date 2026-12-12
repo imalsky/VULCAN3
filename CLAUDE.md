@@ -165,8 +165,8 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 
 ### Data, caches and tests
 
-- Re-pin a vendored input in `tests/science_sources.yaml` in the same commit as any edit (`oracle.md` "Inputs are
-  pinned").
+- Re-pin an input `tests/science_sources.yaml` pins in the same commit as any edit, and pin a file a shipped config
+  newly names (`oracle.md` "Inputs are pinned").
 - conftest fails on missing `tests/data` fixtures (`python tests/gen_fixtures.py --all`).
   `VULCAN3_ALLOW_MISSING_FIXTURES` is the developer escape hatch: `tests.yml` sets it, `oracle.yml` must not. Before
   chasing a CI full-tier failure on daw, run `gen_fixtures.py --all --force`.
