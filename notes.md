@@ -1430,7 +1430,10 @@ packaged default's load) and is never refused.
   steps; closure_frac 0.264; unrolled jvp off FD by 6-9 orders). The code survives only in a local backup bundle (tag a092d9e deleted); Route A (exact-endpoint pin, ~1-1.5 weeks [E]) not asked for.
 - `ffi_twisted` (two-ended block-Thomas): built, not merged (maintainer: no large
   architecture-specific code; net 649 lines; daw 1.9-2.0x up to 71 lanes,
-  1.00-1.02x once the GPU is full). The patches survive only in a local backup.
+  1.00-1.02x once the GPU is full). The patches survive only in a local backup. Built again as an opt-in sharing the
+  one-sided kernels' code (`4aec3c2`, net +508 lines; GH200 tick at width 1 18.7 -> 11.2 ms, 1.67x; at 528 lanes 70.3
+  -> 71.1 ms; meeting layer within 1e-4 on 6 of 14 survey planets at shifted dt, up to 7e-4 on the rest) and reverted
+  (`d261e6a`): the maintainer decided against it, as it may fail in parameter space no test covers.
 
 ## Ideas not adopted
 
@@ -1440,7 +1443,7 @@ packaged default's load) and is never refused.
   maintainer's choice). Modelled on a GH200 warm batch: 8-16% fewer ticks at depth 1 (up to 18%), 5-12% less wall,
   before the cost of dephased photolysis (its branch fired on 1.6-1.8x as many ticks on CPU); the ten longest lanes
   lose 17-19% of their ticks. CPU prototype: 5-15% fewer ticks, bitwise to stock in 5 of 6 same-schedule runs. About
-  200-300 src lines. Most of its saving is on narrow-width tail ticks, which the two-sided block solve also cuts.
+  200-300 src lines. Most of its saving is on narrow-width tail ticks.
 - A positivity-preserving time step for relaxation-only condensates (backward Euler on the condensate transport), in
   place of zeroing their negatives: it bounds the condensate error where zeroing does not, but departs from VULCAN 2's
   Ros2 and needs its first-order accuracy measured; zeroing (master's rule) was chosen.
