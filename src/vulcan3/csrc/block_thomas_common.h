@@ -164,12 +164,6 @@ inline ffi::Error bt_check_solve(const ffi::Buffer<ffi::F64>& lu, const ffi::Buf
   return bt_leading(s, kBtSub, sub.dimensions(), {nz - 1, ni}, "sub");
 }
 
-// The layer where the two-sided factor and solve (VULCAN3_BT_SIDES=2) meet:
-// the middle, so each half's serial chain is about nz / 2 layers. Any layer
-// from 30 to 75 of 100 agreed with the one-sided sweep to 1.3e-7 on real
-// stage-1 blocks at the run's dt (notes "Efficiency program").
-BT_HOST_DEVICE inline int bt_meeting_layer(int nz) { return nz / 2; }
-
 // Element of factor operand `op` that rhs batch element `b` reads, in units of
 // that operand's per-system size.
 BT_HOST_DEVICE inline int64_t bt_index(int64_t b, const BtBcast& s, BtOperand op) {

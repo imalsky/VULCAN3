@@ -27,14 +27,6 @@
 // Shared memory is opted in to the device maximum. The solve keeps each lane's
 // substitution rows in registers and stages each layer's LU in shared memory
 // with cp.async (bt_load_block), every thread's copies in flight at once.
-//
-// The two-sided pair (VulcanBtFactor2Cuda, VulcanBtSolve2Cuda; VULCAN3_BT_SIDES=2)
-// runs the same sweeps from both ends at once, two blocks per batch element,
-// toward the middle layer (bt_meeting_layer), so a lane's serial chain is half
-// as long: a factor launch for the halves and one for the middle layer, a solve
-// launch for the forward sweeps and one for the middle layer and the back
-// substitutions. Its lu and perm keep the one-sided layout, the top half bit
-// for bit, and are valid only for the two-sided solve.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
 #error "block_thomas_cuda.cu needs sm_80 or newer (REDUX, cp.async); set NVCC_ARCH"
 #endif
@@ -386,112 +378,33 @@ __device__ __forceinline__ void bt_gj_update(double (&a)[kGjRowSlots][kGjColSlot
   __syncwarp();  // rowbuf is reused by the next update of this phase
 }
 
-// One layer's Gauss-Jordan sweep on the tile a, which holds A'_j: pivot k with
-// pivot (p, k) is f_i = a_ik / a_pk, a_ij -= f_i a_pj (i != p, j != k),
-// a_ik = f_i, a_pj = -a_pj (1 / a_pk), a_pk = 1 / a_pk. On the rows not yet
-// pivoted that is the partial-pivot LU's trailing update (the CPU kernel's
-// pivots and tie rule, f by IEEE division, the update an fma), so L and U are
-// read off the published pivot rows and multipliers into S (original-row
-// order), the perm into sperm and spos; after all ni pivots the tile holds
-// inv(A'_j) with inv[pos(r)][sperm(c)] = a_rc. Lookahead: the owner of column
-// k + 1 updates that column first, picks pivot k + 1 and publishes it while the
-// other warps run update k, and defers its own update k to the next phase, off
-// the pivot chain, so each pivot costs one block barrier.
-__device__ __forceinline__ void bt_gj_sweep(double (&a)[kGjRowSlots][kGjColSlots], int ni, int tid, int lane, int warp,
-                                            const BtGjSmem& m) {
-  for (int i = tid; i < kGjMaxNi; i += kGjThreads) {
-    m.sperm[i] = i;
-    m.spos[i] = i;
-  }
-  __syncthreads();
-  if (warp == 0) {
-    double v[kGjRowSlots];
-#pragma unroll
-    for (int r = 0; r < kGjRowSlots; ++r) v[r] = a[r][0];
-    bt_gj_pivot(v, 0, 0, ni, lane, m);
-  }
-  __syncthreads();
-
-  for (int k = 0, buf = 0; k < ni; ++k, buf = (buf == kGjPivotBufs - 1) ? 0 : buf + 1) {
-    const int kn = k + 1, nbuf = (buf == kGjPivotBufs - 1) ? 0 : buf + 1;
-    const int pbuf = (buf == 0) ? kGjPivotBufs - 1 : buf - 1;
-    // the owner of column k ran pivot k's lookahead last phase and deferred
-    // its update k - 1 to now
-    if (k > 0 && warp == k % kGjWarps) bt_gj_update(a, k - 1, pbuf, ni, lane, warp, m);
-    if (kn < ni && warp == kn % kGjWarps) {  // lookahead: column kn after update k
-      const int prow = m.prow[buf];
-      const double rcp = m.pinfo[2 * buf + 1];
-      const int pl = prow & kLaneMask, pr = prow / kWarpSize;
-      const int cn = kn / kGjWarps;
-      double x[kGjRowSlots];
-#pragma unroll
-      for (int r = 0; r < kGjRowSlots; ++r) {
-        x[r] = a[r][0];
-#pragma unroll
-        for (int c = 1; c < kGjColSlots; ++c)
-          if (c == cn) x[r] = a[r][c];
-      }
-      const double rv = __shfl_sync(kFullMask, bt_pick(x, pr), pl);  // pivot row, column kn
-      double v[kGjRowSlots];
-#pragma unroll
-      for (int r = 0; r < kGjRowSlots; ++r) {
-        const double f = m.f[buf * kGjMaxNi + lane + kWarpSize * r];
-        // the arithmetic bt_gj_update applies to this element
-        v[r] = (lane + kWarpSize * r == prow) ? -(fma(-f, rv, x[r]) * rcp) : fma(-f, rv, x[r]);
-      }
-      bt_gj_pivot(v, kn, nbuf, ni, lane, m);
-    } else {
-      bt_gj_update(a, k, buf, ni, lane, warp, m);
-    }
-    __syncthreads();
-  }
-}
-
-// The swept layer's LU in partial-pivot row order (row i of lu = original row
-// sperm[i]) into Lj and its perm into Pj. The caller barriers.
-__device__ __forceinline__ void bt_gj_store(double* Lj, int32_t* Pj, int ni, int tid, const BtGjSmem& m) {
-  const int blk = ni * ni;
-  for (int e = tid; e < blk; e += kGjThreads) {
-    const int i = e / ni, c = e - i * ni;
-    Lj[e] = m.S[m.sperm[i] * ni + c];
-  }
-  for (int i = tid; i < ni; i += kGjThreads) Pj[i] = m.sperm[i];
-}
-
-// Factors one batch element (one-sided) or one half of it (kTwoSided): A'_0 =
-// D_0, A'_j = D_j - (c_{j-1} b_{j-1}^T) .* inv(A'_{j-1}) with b = sup, c =
-// sub, the LU of each A'_j and its perm written to lu and perm as the CPU
-// kernel's. A layer is bt_gj_sweep, the LU store, inv(A'_j) into S and the
-// Schur update of the next layer into the registers, barriers between them;
-// the next D is prefetched to L2 while the layer is swept. Two-sided, block 2b
-// runs this on layers 0..mid-1 (mid = bt_meeting_layer) and leaves D_mid - (c
-// b^T) .* inv(A'_{mid-1}) in lu[mid]; block 2b + 1 runs the mirror image on
-// layers nz-1..mid+1, A''_j = D_j - (b_j c_j^T) .* inv(A''_{j+1}), and leaves
-// its term (b_mid c_mid^T) .* inv(A''_{mid+1}) in `term`. bt_gj_mid_kernel then
-// factors the middle layer. The top half's LU is the one-sided kernel's, bit
-// for bit.
-template <bool kTwoSided>
+// Factors one batch element: A'_0 = D_0, A'_j = D_j - (c_j b_{j-1}^T) .*
+// inv(A'_{j-1}) with b = sup, c = sub, the LU of each A'_j and its perm
+// written to lu and perm as the CPU kernel's. Per layer, pivot k of the
+// Gauss-Jordan sweep with pivot (p, k): f_i = a_ik / a_pk, a_ij -= f_i a_pj
+// (i != p, j != k), a_ik = f_i, a_pj = -a_pj (1 / a_pk), a_pk = 1 / a_pk. On
+// the rows not yet pivoted that is the partial-pivot LU's trailing update (the
+// CPU kernel's pivots and tie rule, f by IEEE division, the update an fma), so
+// L and U are read off the published pivot rows and multipliers; after all ni
+// pivots the tile holds inv(A'_j) with inv[pos(r)][sperm(c)] = a_rc.
+// Lookahead: the owner of column k + 1 updates that column first, picks pivot
+// k + 1 and publishes it while the other warps run update k, and defers its
+// own update k to the next phase, off the pivot chain, so each pivot costs one
+// block barrier. A layer ends with the LU store, inv(A'_j) into S and the
+// Schur update A'_{j+1} = D_{j+1} - (c b^T) .* inv(A'_j) into the registers,
+// barriers between them; D_{j+1} is prefetched to L2 while the layer is swept.
 __global__ void __launch_bounds__(kGjThreads, kGjMinBlocks)
     // size-limit-ok: the fused factor loop; notes "Do not retry" lists kernel restructurings
     bt_gj_factor_kernel(const double* __restrict__ diag, const double* __restrict__ sup, const double* __restrict__ sub,
-                        double* __restrict__ lu, int32_t* __restrict__ perm, double* __restrict__ term, int nz,
-                        int ni) {
+                        double* __restrict__ lu, int32_t* __restrict__ perm, int nz, int ni) {
   extern __shared__ double bt_smem[];
   const BtGjSmem m = bt_gj_carve(bt_smem);
   const int blk = ni * ni;
   const int tid = static_cast<int>(threadIdx.x), lane = tid & kLaneMask, warp = tid / kWarpSize;
-  const int64_t b = kTwoSided ? blockIdx.x / 2 : blockIdx.x;
-  const bool up = kTwoSided && blockIdx.x % 2 != 0;  // the bottom-up half
-  const int mid = bt_meeting_layer(nz);
-  const int len = !kTwoSided ? nz : (up ? nz - 1 - mid : mid);  // layers this block factors
-  if (len == 0) return;
-  const int j0 = up ? nz - 1 : 0, step = up ? -1 : 1;
+  const int64_t b = blockIdx.x;
   const double* D = diag + b * nz * static_cast<int64_t>(blk);
   const double* SU = sup + b * static_cast<int64_t>(nz - 1) * ni;
   const double* SB = sub + b * static_cast<int64_t>(nz - 1) * ni;
-  // the coupling's row and column factors: sub and sup top-down, the reverse bottom-up
-  const double* rowc = up ? SU : SB;
-  const double* colc = up ? SB : SU;
 
   double a[kGjRowSlots][kGjColSlots];
 #pragma unroll
@@ -499,19 +412,70 @@ __global__ void __launch_bounds__(kGjThreads, kGjMinBlocks)
 #pragma unroll
     for (int c = 0; c < kGjColSlots; ++c) {
       const int row = lane + kWarpSize * r, col = warp + kGjWarps * c;
-      a[r][c] = (row < ni && col < ni) ? D[static_cast<int64_t>(j0) * blk + row * ni + col] : 0.0;
+      a[r][c] = (row < ni && col < ni) ? D[row * ni + col] : 0.0;
     }
 
-  for (int s = 0; s < len; ++s) {
-    const int j = j0 + step * s, jn = j + step;
-    if (jn >= 0 && jn < nz)
+  for (int j = 0; j < nz; ++j) {
+    if (j + 1 < nz)
       for (int off = tid * kGjPrefetchDoubles; off < blk; off += kGjThreads * kGjPrefetchDoubles)
-        bt_prefetch_l2(D + static_cast<int64_t>(jn) * blk + off);
-    bt_gj_sweep(a, ni, tid, lane, warp, m);
-    bt_gj_store(lu + (b * nz + j) * static_cast<int64_t>(blk), perm + (b * nz + j) * static_cast<int64_t>(ni), ni, tid,
-                m);
+        bt_prefetch_l2(D + static_cast<int64_t>(j + 1) * blk + off);
+    for (int i = tid; i < kGjMaxNi; i += kGjThreads) {
+      m.sperm[i] = i;
+      m.spos[i] = i;
+    }
     __syncthreads();
-    if (!kTwoSided && s + 1 == len) break;
+    if (warp == 0) {
+      double v[kGjRowSlots];
+#pragma unroll
+      for (int r = 0; r < kGjRowSlots; ++r) v[r] = a[r][0];
+      bt_gj_pivot(v, 0, 0, ni, lane, m);
+    }
+    __syncthreads();
+
+    for (int k = 0, buf = 0; k < ni; ++k, buf = (buf == kGjPivotBufs - 1) ? 0 : buf + 1) {
+      const int kn = k + 1, nbuf = (buf == kGjPivotBufs - 1) ? 0 : buf + 1;
+      const int pbuf = (buf == 0) ? kGjPivotBufs - 1 : buf - 1;
+      // the owner of column k ran pivot k's lookahead last phase and deferred
+      // its update k - 1 to now
+      if (k > 0 && warp == k % kGjWarps) bt_gj_update(a, k - 1, pbuf, ni, lane, warp, m);
+      if (kn < ni && warp == kn % kGjWarps) {  // lookahead: column kn after update k
+        const int prow = m.prow[buf];
+        const double rcp = m.pinfo[2 * buf + 1];
+        const int pl = prow & kLaneMask, pr = prow / kWarpSize;
+        const int cn = kn / kGjWarps;
+        double x[kGjRowSlots];
+#pragma unroll
+        for (int r = 0; r < kGjRowSlots; ++r) {
+          x[r] = a[r][0];
+#pragma unroll
+          for (int c = 1; c < kGjColSlots; ++c)
+            if (c == cn) x[r] = a[r][c];
+        }
+        const double rv = __shfl_sync(kFullMask, bt_pick(x, pr), pl);  // pivot row, column kn
+        double v[kGjRowSlots];
+#pragma unroll
+        for (int r = 0; r < kGjRowSlots; ++r) {
+          const double f = m.f[buf * kGjMaxNi + lane + kWarpSize * r];
+          // the arithmetic bt_gj_update applies to this element
+          v[r] = (lane + kWarpSize * r == prow) ? -(fma(-f, rv, x[r]) * rcp) : fma(-f, rv, x[r]);
+        }
+        bt_gj_pivot(v, kn, nbuf, ni, lane, m);
+      } else {
+        bt_gj_update(a, k, buf, ni, lane, warp, m);
+      }
+      __syncthreads();
+    }
+
+    // LU in partial-pivot row order (row i of lu = original row sperm[i]) and perm
+    double* Lj = lu + (b * nz + j) * static_cast<int64_t>(blk);
+    for (int e = tid; e < blk; e += kGjThreads) {
+      const int i = e / ni, c = e - i * ni;
+      Lj[e] = m.S[m.sperm[i] * ni + c];
+    }
+    int32_t* Pj = perm + (b * nz + j) * static_cast<int64_t>(ni);
+    for (int i = tid; i < ni; i += kGjThreads) Pj[i] = m.sperm[i];
+    __syncthreads();
+    if (j + 1 == nz) break;
     {  // inv(A'_j) into S, row-major: inv[pos(row)][sperm(col)] = a[row][col]
       int rpos[kGjRowSlots];
 #pragma unroll
@@ -531,13 +495,10 @@ __global__ void __launch_bounds__(kGjThreads, kGjMinBlocks)
       }
     }
     __syncthreads();
-    {  // A'_jn = D_jn - (c b^T) .* inv(A'_j) into the registers; a half's last layer leaves its share of the middle
-      const int64_t k = (j < jn) ? j : jn;  // the coupling between layers j and jn
-      const double* Dn = D + static_cast<int64_t>(jn) * blk;
-      const double* cc = rowc + k * ni;
-      const double* bb = colc + k * ni;
-      const bool more = !kTwoSided || s + 1 < len;
-      double* out = up ? term + b * static_cast<int64_t>(blk) : lu + (b * nz + jn) * static_cast<int64_t>(blk);
+    {  // A'_{j+1} = D_{j+1} - (c b^T) .* inv(A'_j), c = sub[j], b = sup[j]
+      const double* Dn = D + static_cast<int64_t>(j + 1) * blk;
+      const double* cc = SB + static_cast<int64_t>(j) * ni;
+      const double* bb = SU + static_cast<int64_t>(j) * ni;
       double cr[kGjRowSlots];
 #pragma unroll
       for (int r = 0; r < kGjRowSlots; ++r) {
@@ -550,46 +511,13 @@ __global__ void __launch_bounds__(kGjThreads, kGjMinBlocks)
         const double bs = (col < ni) ? bb[col] : 0.0;
 #pragma unroll
         for (int r = 0; r < kGjRowSlots; ++r) {
-          const int row = lane + kWarpSize * r, e = row * ni + col;
-          if (more) {
-            a[r][c] = (row < ni && col < ni) ? Dn[e] - (cr[r] * bs) * m.S[e] : 0.0;
-          } else if (row < ni && col < ni) {
-            out[e] = up ? (cr[r] * bs) * m.S[e] : Dn[e] - (cr[r] * bs) * m.S[e];
-          }
+          const int row = lane + kWarpSize * r;
+          a[r][c] = (row < ni && col < ni) ? Dn[row * ni + col] - (cr[r] * bs) * m.S[row * ni + col] : 0.0;
         }
       }
     }
     __syncthreads();
   }
-}
-
-// The middle layer of the two-sided factor, one block per batch element: A*_mid
-// = (D_mid - T_top) - T_bot, the first difference left in lu[mid] by the top
-// half (D_mid when no layer is above it), T_bot in `term` (none when no layer
-// is below it); its LU and perm into lu[mid] and perm[mid].
-__global__ void __launch_bounds__(kGjThreads, kGjMinBlocks)
-    bt_gj_mid_kernel(const double* __restrict__ diag, double* __restrict__ lu, int32_t* __restrict__ perm,
-                     const double* __restrict__ term, int nz, int ni) {
-  extern __shared__ double bt_smem[];
-  const BtGjSmem m = bt_gj_carve(bt_smem);
-  const int blk = ni * ni;
-  const int tid = static_cast<int>(threadIdx.x), lane = tid & kLaneMask, warp = tid / kWarpSize;
-  const int64_t b = blockIdx.x;
-  const int mid = bt_meeting_layer(nz);
-  const bool above = mid > 0, below = nz - 1 - mid > 0;
-  const double* Dm = diag + (b * nz + mid) * static_cast<int64_t>(blk);
-  double* Lm = lu + (b * nz + mid) * static_cast<int64_t>(blk);
-  const double* Tb = term + b * static_cast<int64_t>(blk);
-  double a[kGjRowSlots][kGjColSlots];
-#pragma unroll
-  for (int r = 0; r < kGjRowSlots; ++r)
-#pragma unroll
-    for (int c = 0; c < kGjColSlots; ++c) {
-      const int row = lane + kWarpSize * r, col = warp + kGjWarps * c, e = row * ni + col;
-      a[r][c] = (row < ni && col < ni) ? (above ? Lm[e] : Dm[e]) - (below ? Tb[e] : 0.0) : 0.0;
-    }
-  bt_gj_sweep(a, ni, tid, lane, warp, m);  // its barriers order every read of Lm before the store
-  bt_gj_store(Lm, perm + (b * nz + mid) * static_cast<int64_t>(ni), ni, tid, m);
 }
 
 // Copies one layer's LU block into shared memory with threads t0, t0 + n0, ...
@@ -614,185 +542,84 @@ __device__ inline void bt_swap(double*& a, double*& b) {
   b = t;
 }
 
-// One solve block's shared buffers, thread roles and batch element operands.
-// Warp 0 runs every substitution. With two buffers the other warps prefetch the
-// next layer's LU into An meanwhile (a one-warp block does both in turn); with
-// one (kOneBuf, An = Ac) all threads load it after the substitution. Shared:
-// the current and the prefetched LU (ni^2 doubles each; one with kOneBuf), t
-// and u (ni each), and for the two-sided kernels the middle layer's solution
-// (ni).
-struct BtSolveBlock {
-  double* Ac;  // the layer being solved
-  double* An;  // the layer being prefetched
-  double* t;   // one layer's solution
-  double* u;   // the permuted rhs the substitution consumes
-  const double* L;
-  const int32_t* P;
-  const double* S;  // sup
-  const double* C;  // sub
-  const double* R;
-  double* X;
-  int ni, blk, tid, nt, warp, lane, prefetch_tid, prefetch_nt;
-  bool prefetches;
-};
-
-// Forward sweep over the n layers j0, j0 + step, ...: r'_j = r_j - k .* (A'^{-1}
-// r') of the layer before, k the coupling between them (sub top-down, sup
-// bottom-up), into X; the last layer's r' goes to `last`, or with `term` only
-// k .* (A'^{-1} r'), a bottom-up half's share of the middle row. With `keep`
-// the last layer's LU is left in Ac and its permuted r' in u. Per layer the
-// barriers are: u filled and An free (one buffer: the layer loaded); the
-// substitution done and the prefetch staged; r'_j complete before its permuted
-// read.
+// Solves one rhs batch element on the factors bt_index maps it to: the forward
+// sweep r'_j = r_j - c_j .* (A'_{j-1}^{-1} r'_{j-1}), then k_last = A'^{-1}
+// r'_last and k_j = A'_j^{-1} (r'_j - b_j .* k_{j+1}); x holds r' until k
+// overwrites it. Warp 0 runs every substitution. With two buffers the other
+// warps prefetch the next layer's LU into the second one meanwhile (a one-warp
+// block does both in turn); with one (kOneBuf) all threads load it after the
+// substitution. Shared: the current and the prefetched LU (ni^2 doubles each;
+// one with kOneBuf), t and u (ni each). Per layer the barriers are: u filled
+// and the spare buffer free (one buffer: the layer loaded); the substitution
+// done and the prefetch staged; in the forward sweep also r'_j complete (and
+// the next layer loaded) before its permuted read.
 template <bool kOneBuf, int NB>
-__device__ void bt_forward(BtSolveBlock& c, int j0, int step, int n, const double* coupling, double* last, bool term,
-                           bool keep) {
-  const int ni = c.ni;
-  for (int i = c.tid; i < ni; i += c.nt)
-    c.X[static_cast<int64_t>(j0) * ni + i] = c.R[static_cast<int64_t>(j0) * ni + i];
-  bt_load_block(c.Ac, c.L + static_cast<int64_t>(j0) * c.blk, c.blk, c.tid, c.nt);
+__global__ void __launch_bounds__(2 * kWarpSize * NB, kSolveMinBlocks[NB])
+    // size-limit-ok: the fused solve loop; notes "Do not retry" lists kernel restructurings
+    bt_solve_kernel(const double* __restrict__ lu, const int32_t* __restrict__ perm, const double* __restrict__ sup,
+                    const double* __restrict__ sub, const double* __restrict__ rhs, double* __restrict__ x, int nz,
+                    int ni, BtBcast s) {
+  extern __shared__ double bt_smem[];
+  const int blk = ni * ni;               // fits an int: the block lives in shared memory
+  double* Ac = bt_smem;                  // the layer being solved
+  double* An = kOneBuf ? Ac : Ac + blk;  // the layer being prefetched (two buffers)
+  double* t = An + blk;                  // one layer's solution, and
+  double* u = t + ni;                    // the permuted rhs the substitution consumes
+
+  const int tid = static_cast<int>(threadIdx.x), nt = static_cast<int>(blockDim.x);
+  const int warp = tid / kWarpSize, lane = tid & kLaneMask;
+  const int64_t b = blockIdx.x;
+  const int64_t band = static_cast<int64_t>(nz - 1) * ni;
+  const double* L = lu + bt_index(b, s, kBtLu) * nz * blk;
+  const int32_t* P = perm + bt_index(b, s, kBtPerm) * nz * ni;
+  const double* S = sup + bt_index(b, s, kBtSup) * band;
+  const double* C = sub + bt_index(b, s, kBtSub) * band;
+  const double* R = rhs + b * nz * ni;
+  double* X = x + b * nz * ni;
+  const bool prefetches = (nt == kWarpSize) || (warp != 0);
+  const int prefetch_tid = (nt > kWarpSize) ? tid - kWarpSize : tid;
+  const int prefetch_nt = (nt > kWarpSize) ? nt - kWarpSize : nt;
+
+  for (int i = tid; i < ni; i += nt) X[i] = R[i];
+  bt_load_block(Ac, L, blk, tid, nt);
   __syncthreads();
-  for (int i = c.tid; i < ni; i += c.nt)
-    c.u[i] = c.X[static_cast<int64_t>(j0) * ni + c.P[static_cast<int64_t>(j0) * ni + i]];
-  for (int q = 1; q < n; ++q) {
-    const int j = j0 + step * q;
-    const bool fin = q == n - 1, load = !fin || keep;
+  for (int i = tid; i < ni; i += nt) u[i] = X[P[i]];  // r'_0, permuted
+  for (int j = 1; j < nz; ++j) {
     __syncthreads();  // u filled, An free
-    if (!kOneBuf && c.prefetches && load)
-      bt_load_block(c.An, c.L + static_cast<int64_t>(j) * c.blk, c.blk, c.prefetch_tid, c.prefetch_nt);
-    if (c.warp == 0) bt_lu_solve_warp0<NB>(c.Ac, ni, c.u, c.t, c.lane);
-    __syncthreads();  // t = A'^{-1} r' of the layer before, An staged
-    if (kOneBuf && load) bt_load_block(c.Ac, c.L + static_cast<int64_t>(j) * c.blk, c.blk, c.tid, c.nt);
-    const double* k = coupling + static_cast<int64_t>(step > 0 ? j - 1 : j) * ni;
-    double* out = fin ? last : c.X + static_cast<int64_t>(j) * ni;
-    if (fin && term) {
-      for (int i = c.tid; i < ni; i += c.nt) out[i] = k[i] * c.t[i];
-    } else {
-      for (int i = c.tid; i < ni; i += c.nt) out[i] = c.R[static_cast<int64_t>(j) * ni + i] - k[i] * c.t[i];
+    if (!kOneBuf && prefetches) bt_load_block(An, L + static_cast<int64_t>(j) * blk, blk, prefetch_tid, prefetch_nt);
+    if (warp == 0) bt_lu_solve_warp0<NB>(Ac, ni, u, t, lane);
+    __syncthreads();  // t = A'_{j-1}^{-1} r'_{j-1}, An staged
+    if (kOneBuf) bt_load_block(Ac, L + static_cast<int64_t>(j) * blk, blk, tid, nt);
+    for (int i = tid; i < ni; i += nt) {
+      const int64_t o = static_cast<int64_t>(j) * ni + i;
+      X[o] = R[o] - C[static_cast<int64_t>(j - 1) * ni + i] * t[i];
     }
     __syncthreads();  // r'_j complete
-    if (load) {
-      const int32_t* Pj = c.P + static_cast<int64_t>(j) * ni;
-      for (int i = c.tid; i < ni; i += c.nt) c.u[i] = out[Pj[i]];
-      if (!kOneBuf) bt_swap(c.Ac, c.An);
-    }
+    const int32_t* Pj = P + static_cast<int64_t>(j) * ni;
+    for (int i = tid; i < ni; i += nt) u[i] = X[static_cast<int64_t>(j) * ni + Pj[i]];
+    if (!kOneBuf) bt_swap(Ac, An);
   }
-}
-
-// out = A^{-1} u on the layer in Ac; with two buffers the layer `next` (none if
-// negative) is prefetched meanwhile.
-template <bool kOneBuf, int NB>
-__device__ void bt_solve_layer(BtSolveBlock& c, double* out, int next) {
   __syncthreads();  // u filled, An free
-  if (!kOneBuf && c.prefetches && next >= 0)
-    bt_load_block(c.An, c.L + static_cast<int64_t>(next) * c.blk, c.blk, c.prefetch_tid, c.prefetch_nt);
-  if (c.warp == 0) bt_lu_solve_warp0<NB>(c.Ac, c.ni, c.u, out, c.lane);
+  if (!kOneBuf && prefetches && nz > 1)
+    bt_load_block(An, L + static_cast<int64_t>(nz - 2) * blk, blk, prefetch_tid, prefetch_nt);
+  if (warp == 0)  // u already holds r'_last, so x may overwrite it
+    bt_lu_solve_warp0<NB>(Ac, ni, u, X + static_cast<int64_t>(nz - 1) * ni, lane);
   __syncthreads();
-  if (!kOneBuf) bt_swap(c.Ac, c.An);
-}
-
-// Back substitution over the n layers j0, j0 + step, ..., each from the
-// solution of the layer before it (x_first for the first): x_j = A'_j^{-1}
-// (r'_j - k .* x_before), k their coupling (sup top-down, sub bottom-up),
-// gathered straight into permuted order. On entry Ac holds layer j0's LU (two
-// buffers).
-template <bool kOneBuf, int NB>
-__device__ void bt_backward(BtSolveBlock& c, int j0, int step, int n, const double* coupling, const double* x_first) {
-  const int ni = c.ni;
-  for (int q = 0; q < n; ++q) {
-    const int j = j0 + step * q;
-    if (kOneBuf) bt_load_block(c.Ac, c.L + static_cast<int64_t>(j) * c.blk, c.blk, c.tid, c.nt);
-    const double* xb = (q == 0) ? x_first : c.X + static_cast<int64_t>(j - step) * ni;
-    const double* k = coupling + static_cast<int64_t>(step > 0 ? j - 1 : j) * ni;
-    const double* rj = c.X + static_cast<int64_t>(j) * ni;
-    const int32_t* Pj = c.P + static_cast<int64_t>(j) * ni;
-    for (int i = c.tid; i < ni; i += c.nt) {
-      const int p = Pj[i];
-      c.u[i] = rj[p] - k[p] * xb[p];
+  if (!kOneBuf) bt_swap(Ac, An);
+  for (int j = nz - 2; j >= 0; --j) {
+    if (kOneBuf) bt_load_block(Ac, L + static_cast<int64_t>(j) * blk, blk, tid, nt);
+    // r'_j - b_j .* k_{j+1}, gathered straight into permuted order
+    const int32_t* Pj = P + static_cast<int64_t>(j) * ni;
+    for (int i = tid; i < ni; i += nt) {
+      const int64_t o = static_cast<int64_t>(j) * ni + Pj[i];
+      u[i] = X[o] - S[o] * X[o + ni];
     }
     __syncthreads();  // u filled, An free
-    if (!kOneBuf && c.prefetches && q + 1 < n)
-      bt_load_block(c.An, c.L + static_cast<int64_t>(j + step) * c.blk, c.blk, c.prefetch_tid, c.prefetch_nt);
-    if (c.warp == 0) bt_lu_solve_warp0<NB>(c.Ac, ni, c.u, c.X + static_cast<int64_t>(j) * ni, c.lane);
-    __syncthreads();  // x_j written, An staged
-    if (!kOneBuf) bt_swap(c.Ac, c.An);
-  }
-}
-
-// What a solve kernel computes: the whole system (one block per rhs batch
-// element), or the two-sided pair's forward and backward launches (two blocks
-// per element, the top-down and the bottom-up half).
-enum BtSolvePass { kBtOneSided, kBtTwoSidedForward, kBtTwoSidedBackward, kBtNumPasses };
-
-// Solves one rhs batch element on the factors bt_index maps it to: the forward
-// sweep r'_0 = r_0, r'_j = r_j - c_{j-1} .* (A'_{j-1}^{-1} r'_{j-1}), then
-// k_last = A'^{-1} r'_last and k_j = A'_j^{-1} (r'_j - b_j .* k_{j+1}); x holds
-// r' until k overwrites it. Two-sided, on the two-sided factors: the forward
-// launch sweeps each half toward the middle, the top half leaving r'_mid less
-// its term in work[0], the bottom half its term in work[1]; the backward launch
-// solves the middle layer in both blocks (the same operations) and
-// back-substitutes each half outward; the top block writes x_mid.
-template <int kPass, bool kOneBuf, int NB>
-__global__ void __launch_bounds__(2 * kWarpSize * NB, kSolveMinBlocks[NB])
-    bt_solve_kernel(const double* __restrict__ lu, const int32_t* __restrict__ perm, const double* __restrict__ sup,
-                    const double* __restrict__ sub, const double* __restrict__ rhs, double* __restrict__ x,
-                    double* __restrict__ work, int nz, int ni, BtBcast s) {
-  extern __shared__ double bt_smem[];
-  constexpr bool kTwoSided = kPass != kBtOneSided;
-  const int64_t b = kTwoSided ? blockIdx.x / 2 : blockIdx.x;
-  const bool up = kTwoSided && blockIdx.x % 2 != 0;  // the bottom-up half
-  BtSolveBlock c;
-  c.ni = ni;
-  c.blk = ni * ni;  // fits an int: the block lives in shared memory
-  c.Ac = bt_smem;
-  c.An = kOneBuf ? c.Ac : c.Ac + c.blk;
-  c.t = c.An + c.blk;
-  c.u = c.t + ni;
-  c.tid = static_cast<int>(threadIdx.x);
-  c.nt = static_cast<int>(blockDim.x);
-  c.warp = c.tid / kWarpSize;
-  c.lane = c.tid & kLaneMask;
-  const int64_t band = static_cast<int64_t>(nz - 1) * ni;
-  c.L = lu + bt_index(b, s, kBtLu) * nz * c.blk;
-  c.P = perm + bt_index(b, s, kBtPerm) * nz * ni;
-  c.S = sup + bt_index(b, s, kBtSup) * band;
-  c.C = sub + bt_index(b, s, kBtSub) * band;
-  c.R = rhs + b * nz * ni;
-  c.X = x + b * nz * ni;
-  c.prefetches = (c.nt == kWarpSize) || (c.warp != 0);
-  c.prefetch_tid = (c.nt > kWarpSize) ? c.tid - kWarpSize : c.tid;
-  c.prefetch_nt = (c.nt > kWarpSize) ? c.nt - kWarpSize : c.nt;
-
-  if constexpr (kPass == kBtOneSided) {
-    double* x_last = c.X + static_cast<int64_t>(nz - 1) * ni;
-    bt_forward<kOneBuf, NB>(c, 0, 1, nz, c.C, x_last, false, true);
-    bt_solve_layer<kOneBuf, NB>(c, x_last, nz - 2);
-    bt_backward<kOneBuf, NB>(c, nz - 2, -1, nz - 1, c.S, x_last);
-  } else {
-    const int mid = bt_meeting_layer(nz), len = up ? nz - 1 - mid : mid;  // the half's layers
-    double* W = work + b * 2 * ni;  // [r'_mid less the bottom term, the bottom term]
-    if (len == 0 && (kPass == kBtTwoSidedForward || up)) return;
-    if constexpr (kPass == kBtTwoSidedForward) {
-      if (up) {
-        bt_forward<kOneBuf, NB>(c, nz - 1, -1, len + 1, c.S, W + ni, true, false);
-      } else {
-        bt_forward<kOneBuf, NB>(c, 0, 1, len + 1, c.C, W, false, false);
-      }
-    } else {
-      double* xm = c.u + ni;
-      const bool below = nz - 1 - mid > 0;
-      bt_load_block(c.Ac, c.L + static_cast<int64_t>(mid) * c.blk, c.blk, c.tid, c.nt);
-      const int32_t* Pm = c.P + static_cast<int64_t>(mid) * ni;
-      for (int i = c.tid; i < ni; i += c.nt) {
-        const int p = Pm[i];
-        c.u[i] = (mid > 0 ? W[p] : c.R[static_cast<int64_t>(mid) * ni + p]) - (below ? W[ni + p] : 0.0);
-      }
-      const int first = up ? mid + 1 : mid - 1;  // the half's first layer outward
-      bt_solve_layer<kOneBuf, NB>(c, xm, len > 0 ? first : -1);
-      if (!up)
-        for (int i = c.tid; i < ni; i += c.nt) c.X[static_cast<int64_t>(mid) * ni + i] = xm[i];
-      bt_backward<kOneBuf, NB>(c, first, up ? 1 : -1, len, up ? c.C : c.S, xm);
-    }
+    if (!kOneBuf && prefetches && j > 0)
+      bt_load_block(An, L + static_cast<int64_t>(j - 1) * blk, blk, prefetch_tid, prefetch_nt);
+    if (warp == 0) bt_lu_solve_warp0<NB>(Ac, ni, u, X + static_cast<int64_t>(j) * ni, lane);
+    __syncthreads();  // k_j written, An staged
+    if (!kOneBuf) bt_swap(Ac, An);
   }
 }
 
@@ -803,30 +630,19 @@ int bt_threads(int ni) { return (2 * ni + kWarpSize - 1) / kWarpSize * kWarpSize
 // Dynamic shared memory of each kernel; the layouts are in the kernels.
 size_t bt_gj_factor_shmem(int ni) { return (kGjOffS + static_cast<size_t>(ni) * ni) * sizeof(double); }
 
-size_t bt_solve_shmem(int ni, bool one_buf, bool two_sided) {
-  return ((one_buf ? 1 : 2) * static_cast<size_t>(ni) * ni + (two_sided ? 3 : 2) * static_cast<size_t>(ni)) *
-         sizeof(double);
+size_t bt_solve_shmem(int ni, bool one_buf) {
+  return ((one_buf ? 1 : 2) * static_cast<size_t>(ni) * ni + 2 * static_cast<size_t>(ni)) * sizeof(double);
 }
 
-using BtSolveKernel = void (*)(const double*, const int32_t*, const double*, const double*, const double*, double*,
-                               double*, int, int, BtBcast);
+using BtSolveKernel = void (*)(const double*, const int32_t*, const double*, const double*, const double*, double*, int,
+                               int, BtBcast);
 
-// The solve kernel of a pass with one or two buffers and NB register rows per lane.
-BtSolveKernel bt_solve_kernel_for(int pass, bool one_buf, int nb) {
-  static const BtSolveKernel k[kBtNumPasses][2][kMaxNb] = {
-      {{bt_solve_kernel<kBtOneSided, false, 1>, bt_solve_kernel<kBtOneSided, false, 2>,
-        bt_solve_kernel<kBtOneSided, false, 3>},
-       {bt_solve_kernel<kBtOneSided, true, 1>, bt_solve_kernel<kBtOneSided, true, 2>,
-        bt_solve_kernel<kBtOneSided, true, 3>}},
-      {{bt_solve_kernel<kBtTwoSidedForward, false, 1>, bt_solve_kernel<kBtTwoSidedForward, false, 2>,
-        bt_solve_kernel<kBtTwoSidedForward, false, 3>},
-       {bt_solve_kernel<kBtTwoSidedForward, true, 1>, bt_solve_kernel<kBtTwoSidedForward, true, 2>,
-        bt_solve_kernel<kBtTwoSidedForward, true, 3>}},
-      {{bt_solve_kernel<kBtTwoSidedBackward, false, 1>, bt_solve_kernel<kBtTwoSidedBackward, false, 2>,
-        bt_solve_kernel<kBtTwoSidedBackward, false, 3>},
-       {bt_solve_kernel<kBtTwoSidedBackward, true, 1>, bt_solve_kernel<kBtTwoSidedBackward, true, 2>,
-        bt_solve_kernel<kBtTwoSidedBackward, true, 3>}}};
-  return k[pass][one_buf][nb - 1];
+// The solve kernel with one or two buffers and NB register rows per lane.
+BtSolveKernel bt_solve_kernel_for(bool one_buf, int nb) {
+  static const BtSolveKernel k[2][kMaxNb] = {
+      {bt_solve_kernel<false, 1>, bt_solve_kernel<false, 2>, bt_solve_kernel<false, 3>},
+      {bt_solve_kernel<true, 1>, bt_solve_kernel<true, 2>, bt_solve_kernel<true, 3>}};
+  return k[one_buf][nb - 1];
 }
 
 // Per device: the most dynamic shared memory every kernel may use and the SM
@@ -853,15 +669,10 @@ BtOptIn bt_opt_in(int device) {
   cudaError_t r = cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, device);
   if (r == cudaSuccess) r = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
   int limit = optin;
-  constexpr int kFactorKernels = 3;
-  const void* kernels[kFactorKernels + kBtNumPasses * 2 * kMaxNb] = {
-      reinterpret_cast<const void*>(bt_gj_factor_kernel<false>),
-      reinterpret_cast<const void*>(bt_gj_factor_kernel<true>), reinterpret_cast<const void*>(bt_gj_mid_kernel)};
-  int n = kFactorKernels;
-  for (int pass = 0; pass < kBtNumPasses; ++pass)
-    for (int b = 0; b < 2; ++b)
-      for (int nb = 1; nb <= kMaxNb; ++nb)
-        kernels[n++] = reinterpret_cast<const void*>(bt_solve_kernel_for(pass, b, nb));
+  const void* kernels[1 + 2 * kMaxNb] = {reinterpret_cast<const void*>(bt_gj_factor_kernel)};
+  for (int b = 0; b < 2; ++b)
+    for (int nb = 1; nb <= kMaxNb; ++nb)
+      kernels[1 + b * kMaxNb + nb - 1] = reinterpret_cast<const void*>(bt_solve_kernel_for(b, nb));
   for (const void* k : kernels) {
     cudaFuncAttributes a = {};
     if (r == cudaSuccess) r = cudaFuncGetAttributes(&a, k);
@@ -944,18 +755,13 @@ ffi::Error bt_launch_status() {
   return ffi::Error::Success();
 }
 
-// Checks a factor call and launches it: one-sided when term is null, else the
-// two-sided halves (two blocks per batch element) and the middle layer.
-ffi::Error bt_factor(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> diag, ffi::Buffer<ffi::F64> sup,
-                     ffi::Buffer<ffi::F64> sub, ffi::ResultBuffer<ffi::F64> lu, ffi::ResultBuffer<ffi::S32> perm,
-                     double* term) {
+ffi::Error FactorImplCuda(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> diag, ffi::Buffer<ffi::F64> sup,
+                          ffi::Buffer<ffi::F64> sub, ffi::ResultBuffer<ffi::F64> lu, ffi::ResultBuffer<ffi::S32> perm) {
   BtShape shape;
   ffi::Error err = bt_check_factor(diag, sup, sub, *lu, *perm, &shape);
   if (err.failure()) return err;
   if (shape.batch == 0 || shape.ni == 0) return ffi::Error::Success();
-  if ((term == nullptr ? 1 : 2) * shape.batch > kMaxGridX) {
-    return ffi::Error::InvalidArgument("batch exceeds the CUDA grid limit");
-  }
+  if (shape.batch > kMaxGridX) return ffi::Error::InvalidArgument("batch exceeds the CUDA grid limit");
   if (shape.ni > kGjMaxNi) return ffi::Error::InvalidArgument("the CUDA factor takes ni <= 96");
   BtOptIn opt;
   err = bt_opt_in_checked(device, &opt);
@@ -963,96 +769,36 @@ ffi::Error bt_factor(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> 
   const size_t shmem = bt_gj_factor_shmem(shape.ni);
   err = bt_shared_fits(shmem, opt);
   if (err.failure()) return err;
-  const auto blocks = static_cast<unsigned int>(shape.batch);
-  if (term == nullptr) {
-    bt_gj_factor_kernel<false><<<blocks, kGjThreads, shmem, stream>>>(diag.typed_data(), sup.typed_data(),
-                                                                      sub.typed_data(), lu->typed_data(),
-                                                                      perm->typed_data(), nullptr, shape.nz, shape.ni);
-  } else {
-    bt_gj_factor_kernel<true><<<2 * blocks, kGjThreads, shmem, stream>>>(diag.typed_data(), sup.typed_data(),
-                                                                         sub.typed_data(), lu->typed_data(),
-                                                                         perm->typed_data(), term, shape.nz, shape.ni);
-    bt_gj_mid_kernel<<<blocks, kGjThreads, shmem, stream>>>(diag.typed_data(), lu->typed_data(), perm->typed_data(),
-                                                            term, shape.nz, shape.ni);
-  }
+  bt_gj_factor_kernel<<<static_cast<unsigned int>(shape.batch), kGjThreads, shmem, stream>>>(
+      diag.typed_data(), sup.typed_data(), sub.typed_data(), lu->typed_data(), perm->typed_data(), shape.nz, shape.ni);
   return bt_launch_status();
-}
-
-// Checks a solve call and launches it: one-sided when work is null, else the
-// two-sided forward and backward passes (two blocks per rhs batch element).
-ffi::Error bt_solve(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> lu, ffi::Buffer<ffi::S32> perm,
-                    ffi::Buffer<ffi::F64> sup, ffi::Buffer<ffi::F64> sub, ffi::Buffer<ffi::F64> rhs,
-                    ffi::ResultBuffer<ffi::F64> x, double* work) {
-  BtShape shape;
-  BtBcast s;
-  ffi::Error err = bt_check_solve(lu, perm, sup, sub, rhs, *x, &shape, &s);
-  if (err.failure()) return err;
-  if (shape.batch == 0 || shape.ni == 0) return ffi::Error::Success();
-  const bool two_sided = work != nullptr;
-  const int64_t blocks = (two_sided ? 2 : 1) * shape.batch;
-  if (blocks > kMaxGridX) return ffi::Error::InvalidArgument("batch exceeds the CUDA grid limit");
-  const int nb = (shape.ni + kWarpSize - 1) / kWarpSize;
-  if (nb > kMaxNb) {
-    return ffi::Error::InvalidArgument("block-Thomas solve holds at most " + std::to_string(kMaxNb * kWarpSize) +
-                                       " rows per block in registers; ni = " + std::to_string(shape.ni));
-  }
-  // the two-sided passes share one layout; the backward one is chosen on
-  const int pass = two_sided ? kBtTwoSidedBackward : kBtOneSided;
-  const int threads = bt_threads(shape.ni);
-  bool one_buf = false;
-  err = bt_choose(device, blocks, reinterpret_cast<const void*>(bt_solve_kernel_for(pass, false, nb)),
-                  bt_solve_shmem(shape.ni, false, two_sided),
-                  reinterpret_cast<const void*>(bt_solve_kernel_for(pass, true, nb)),
-                  bt_solve_shmem(shape.ni, true, two_sided), threads, &one_buf);
-  if (err.failure()) return err;
-  const size_t shmem = bt_solve_shmem(shape.ni, one_buf, two_sided);
-  const auto launch = [&](int p) {
-    bt_solve_kernel_for(p, one_buf, nb)<<<static_cast<unsigned int>(blocks), threads, shmem, stream>>>(
-        lu.typed_data(), perm.typed_data(), sup.typed_data(), sub.typed_data(), rhs.typed_data(), x->typed_data(), work,
-        shape.nz, shape.ni, s);
-  };
-  if (two_sided) {
-    launch(kBtTwoSidedForward);
-    launch(kBtTwoSidedBackward);
-  } else {
-    launch(kBtOneSided);
-  }
-  return bt_launch_status();
-}
-
-ffi::Error FactorImplCuda(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> diag, ffi::Buffer<ffi::F64> sup,
-                          ffi::Buffer<ffi::F64> sub, ffi::ResultBuffer<ffi::F64> lu, ffi::ResultBuffer<ffi::S32> perm) {
-  return bt_factor(stream, device, diag, sup, sub, lu, perm, nullptr);
 }
 
 ffi::Error SolveImplCuda(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> lu, ffi::Buffer<ffi::S32> perm,
                          ffi::Buffer<ffi::F64> sup, ffi::Buffer<ffi::F64> sub, ffi::Buffer<ffi::F64> rhs,
                          ffi::ResultBuffer<ffi::F64> x) {
-  return bt_solve(stream, device, lu, perm, sup, sub, rhs, x, nullptr);
-}
-
-// The two-sided pair (VULCAN3_BT_SIDES=2): term [..., ni, ni] and work [..., 2,
-// ni] are scratch outputs between the launches, their leading dimensions the
-// factor's and the rhs's.
-ffi::Error Factor2ImplCuda(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> diag, ffi::Buffer<ffi::F64> sup,
-                           ffi::Buffer<ffi::F64> sub, ffi::ResultBuffer<ffi::F64> lu, ffi::ResultBuffer<ffi::S32> perm,
-                           ffi::ResultBuffer<ffi::F64> term) {
-  const Dims dims = diag.dimensions();
-  if (dims.size() < 3 ||
-      !bt_shape_is(term->dimensions(), dims.first(dims.size() - 3), {dims[dims.size() - 1], dims[dims.size() - 1]})) {
-    return ffi::Error::InvalidArgument("term must be [..., ni, ni], diag's leading dimensions");
+  BtShape shape;
+  BtBcast s;
+  ffi::Error err = bt_check_solve(lu, perm, sup, sub, rhs, *x, &shape, &s);
+  if (err.failure()) return err;
+  if (shape.batch == 0 || shape.ni == 0) return ffi::Error::Success();
+  if (shape.batch > kMaxGridX) return ffi::Error::InvalidArgument("batch exceeds the CUDA grid limit");
+  const int nb = (shape.ni + kWarpSize - 1) / kWarpSize;
+  if (nb > kMaxNb) {
+    return ffi::Error::InvalidArgument("block-Thomas solve holds at most " + std::to_string(kMaxNb * kWarpSize) +
+                                       " rows per block in registers; ni = " + std::to_string(shape.ni));
   }
-  return bt_factor(stream, device, diag, sup, sub, lu, perm, term->typed_data());
-}
-
-ffi::Error Solve2ImplCuda(cudaStream_t stream, int32_t device, ffi::Buffer<ffi::F64> lu, ffi::Buffer<ffi::S32> perm,
-                          ffi::Buffer<ffi::F64> sup, ffi::Buffer<ffi::F64> sub, ffi::Buffer<ffi::F64> rhs,
-                          ffi::ResultBuffer<ffi::F64> x, ffi::ResultBuffer<ffi::F64> work) {
-  const Dims rd = rhs.dimensions();
-  if (rd.size() < 2 || !bt_shape_is(work->dimensions(), rd.first(rd.size() - 2), {2, rd[rd.size() - 1]})) {
-    return ffi::Error::InvalidArgument("work must be [..., 2, ni], the rhs's leading dimensions");
-  }
-  return bt_solve(stream, device, lu, perm, sup, sub, rhs, x, work->typed_data());
+  const int threads = bt_threads(shape.ni);
+  bool one_buf = false;
+  err = bt_choose(device, shape.batch, reinterpret_cast<const void*>(bt_solve_kernel_for(false, nb)),
+                  bt_solve_shmem(shape.ni, false), reinterpret_cast<const void*>(bt_solve_kernel_for(true, nb)),
+                  bt_solve_shmem(shape.ni, true), threads, &one_buf);
+  if (err.failure()) return err;
+  bt_solve_kernel_for(
+      one_buf, nb)<<<static_cast<unsigned int>(shape.batch), threads, bt_solve_shmem(shape.ni, one_buf), stream>>>(
+      lu.typed_data(), perm.typed_data(), sup.typed_data(), sub.typed_data(), rhs.typed_data(), x->typed_data(),
+      shape.nz, shape.ni, s);
+  return bt_launch_status();
 }
 
 }  // namespace
@@ -1077,30 +823,5 @@ XLA_FFI_DEFINE_HANDLER_SYMBOL(VulcanBtSolveCuda, SolveImplCuda,
                                   .Arg<ffi::Buffer<ffi::F64>>()
                                   .Arg<ffi::Buffer<ffi::F64>>()
                                   .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Ret<ffi::Buffer<ffi::F64>>(),
-                              {ffi::Traits::kCmdBufferCompatible});
-
-XLA_FFI_DEFINE_HANDLER_SYMBOL(VulcanBtFactor2Cuda, Factor2ImplCuda,
-                              ffi::Ffi::Bind()
-                                  .Ctx<ffi::PlatformStream<cudaStream_t>>()
-                                  .Ctx<ffi::DeviceOrdinal>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Ret<ffi::Buffer<ffi::F64>>()
-                                  .Ret<ffi::Buffer<ffi::S32>>()
-                                  .Ret<ffi::Buffer<ffi::F64>>(),
-                              {ffi::Traits::kCmdBufferCompatible});
-
-XLA_FFI_DEFINE_HANDLER_SYMBOL(VulcanBtSolve2Cuda, Solve2ImplCuda,
-                              ffi::Ffi::Bind()
-                                  .Ctx<ffi::PlatformStream<cudaStream_t>>()
-                                  .Ctx<ffi::DeviceOrdinal>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Arg<ffi::Buffer<ffi::S32>>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Arg<ffi::Buffer<ffi::F64>>()
-                                  .Ret<ffi::Buffer<ffi::F64>>()
                                   .Ret<ffi::Buffer<ffi::F64>>(),
                               {ffi::Traits::kCmdBufferCompatible});

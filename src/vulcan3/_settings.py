@@ -21,19 +21,6 @@ def solver() -> str:
     return value
 
 
-def bt_sides() -> int:
-    """Return the block-Thomas sweep of the `ffi` kernels: 1 (default) or 2, the two-sided pair."""
-    value = os.environ.get("VULCAN3_BT_SIDES", "1")
-    if value not in ("1", "2"):
-        raise ValueError(f"VULCAN3_BT_SIDES={value!r}: expected '1' (default) or '2'")
-    if value == "2" and solver() != "ffi":
-        raise ValueError(
-            f"VULCAN3_BT_SIDES=2 is a sweep of the ffi kernels, and VULCAN3_SOLVER={solver()!r}: "
-            "set VULCAN3_SOLVER=ffi, or unset VULCAN3_BT_SIDES"
-        )
-    return int(value)
-
-
 def chem_rhs() -> str:
     """Return the chemistry RHS form: `codegen` (default) or `grouped`."""
     value = os.environ.get("VULCAN3_CHEM_RHS", "codegen")
