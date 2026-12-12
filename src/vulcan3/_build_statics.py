@@ -290,6 +290,7 @@ def build_photo_static(integ: OuterLoop, var: types.SimpleNamespace, atm: types.
         f_diurnal=float(integ._cfg.f_diurnal),
         flux_atol=float(integ._cfg.flux_atol),
         ag0_is_zero=(ag0 == 0.0),
+        gas_indx_mask=gas_mask(integ, atm) if integ._cfg.non_gas_sp else None,
     )
 
 

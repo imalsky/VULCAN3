@@ -818,6 +818,10 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   slow-mode bias; 1e7 (default) 0.3-6.0%, mean 3.5%; 1e8 0.5-20.6%; >= 3e8 garbage.
 - `photo_recompute_k`: W39b `OH + H2 -> H2O + H` frozen-J error 11.2-13.0% -> 0.2%. `"auto"` and `None` mean no feedback
   and raise on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
+  `make_photo_recompute_k` and the audit's `_clip_dead_mask` take the runner's mixing ratio, over the gas species when
+  `non_gas_sp` is set. The total-species sum they used moved J at roundoff only, since the single-scattering albedo is
+  a ratio within a layer: 245 cells, up to 9.7e-12 relative, on a 60-layer test column with a cloud of a sixth of each
+  layer [M]. On the saved W39b and HD189 states the recompute, its VJP and the clip mask are bitwise unchanged [M].
 - HD189 calibration (n_solves 3, inner_m 250, cycles 8): mean r13 5.0% from FD, top-6 exact, `null_quality` 2.2e-5, ~27
   min warm. On the x86-64 fixture rebuilt at `2fef3c1` `null_quality` reads 7.2e-2 (r13 1.23% from FD), hence the slow
   regression's bar 0.2. `pair_antisym` ~1 does not mean wrong. W39b needs the exact-zero mask `where(y_star > 0,

@@ -54,6 +54,27 @@ def test_clip_zeroes_every_finite_negative_and_counts_it():
     np.testing.assert_array_equal(dead_pop, [[False, True, True, False, False, False]])
 
 
+def test_audit_clip_mask_reads_the_runner_mixing_ratio():
+    """With a condensate, the audit keeps in its scan exactly the cells the runner rejects for.
+
+    The runner's ymix sums the gas species only; a total denominator would put a populated gas under a cloud below
+    mtol and call its negative the clip's.
+    """
+    from types import SimpleNamespace
+
+    from vulcan3._adjoint_core import _clip_dead_mask
+    from vulcan3._step_control import _make_clip_fn, populated_negative
+
+    cfg = SimpleNamespace(pos_cut=1e-5, mtol=1e-4, atol=1e-4)
+    gas = np.asarray([True, True, False])
+    y = np.asarray([[1.0, 1e-3, 1e3]])  # gas ymix 1e-3 >= mtol; over the cloud too, 1e-6 < mtol
+    G = np.asarray([[1.0, -1.0, 1e3]])
+    ymix_runner = _make_clip_fn(True, jnp.asarray(gas), cfg.pos_cut)(jnp.asarray(y))[1]
+    rejected = np.asarray(populated_negative(jnp.asarray(G), ymix_runner, jnp.asarray(y), jnp.asarray(gas), 1e-4, 1e-4))
+    np.testing.assert_array_equal(rejected, [[False, True, False]])
+    np.testing.assert_array_equal(_clip_dead_mask(G, y, gas, cfg), [[False, False, False]])
+
+
 def test_only_a_populated_gas_going_negative_rejects_the_step():
     """Only a populated gas driven negative, or a -inf, rejects the step.
 

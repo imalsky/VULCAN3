@@ -1,8 +1,10 @@
 """Tests for the production reverse-mode steady-state reaction sensitivity.
 
-Two layers:
+Three layers:
 * Fast unit tests of the algebra (zero mask, null-space
   deflation); no converged column needed.
+* The photolysis recompute against the runner's own photo branch on a
+  column with condensates, in a child process (its network is import-frozen).
 * A slow HD189 fixture regression running the full adjoint against the
   documented finite-difference anchors; pays a ~10-20 min cold compile, so
   it is skipped unless `VULCAN3_RUN_SLOW=1`.
@@ -164,6 +166,52 @@ def test_body_dt_danger_zone_rejected():
             dz=jnp.ones((2,)),
             body_dt=10 * _BODY_MAP_DT_MAX,
         )
+
+
+_PHOTO_UNDER_A_CLOUD = r"""
+import jax.numpy as jnp, numpy as np
+import vulcan3
+from vulcan3 import chem_funs, legacy_io, op_jax, outer_loop
+from vulcan3.phy_const import G_grav
+from vulcan3.steady_state_grad import make_photo_recompute_k
+
+Rp = 7.1492e9
+cfg = vulcan3.load_config(
+    "default", atm_type="isothermal", Tiso=200.0, atm_base="H2", use_vm_mol=False, use_hybrid_vm_mol=False, nz=60,
+    P_b=5e9, P_t=1e-2, Rp=Rp, Mp=2479.0 * Rp**2 / G_grav, use_Kzz=True, Kzz_prof="const", const_Kzz=1e8,
+    use_vz=False, use_moldiff=True, use_photo=True, use_ion=False, ini_mix="const_mix",
+    const_mix={"H2": 0.864, "He": 0.134, "CH4": 1.8e-3, "NH3": 7e-4, "H2O": 1.0e-3},
+    use_topflux=False, use_botflux=False, use_fix_sp_bot={}, use_ini_cold_trap=False, use_print_prog=False,
+    use_condense=True, use_settling=True, condense_sp=["H2O", "NH3"], non_gas_sp=["H2O_l_s", "NH3_l_s"],
+    r_p={"H2O_l_s": 5e-5, "NH3_l_s": 5e-5}, rho_p={"H2O_l_s": 0.9, "NH3_l_s": 0.7}, use_relax=[], humidity=1.0,
+    fix_species=[], element_budget_tol=float("inf"),  # condensation opens the column
+    network="thermo/NCHO_photo_network_lowT_Jupiter.txt",
+)
+rs = vulcan3.RunState.with_pre_loop_setup(cfg)
+integ = outer_loop.OuterLoop(op_jax.Ros2JAX(), legacy_io.Output(cfg=cfg), cfg=cfg)
+state, _ = integ.prepare_runstate(rs)
+env = integ._make_runner_jvp.args[0]  # the runner's own closure inputs
+y = np.asarray(state.y).copy()
+y[y < cfg.pos_cut] = 0.0  # the clip is then the identity, so only the mixing-ratio denominator can differ
+gas_col = y[:, np.asarray(env.gas_indx_mask)].sum(axis=1)
+for sp in cfg.non_gas_sp:
+    y[:, chem_funs.spec_list.index(sp)] = 0.2 * gas_col
+y = jnp.asarray(y)
+k_runner = np.asarray(env.photo_branch(state._replace(y=y, ymix=env.clip_fn(y)[1])).k_arr)
+k_adjoint = np.asarray(make_photo_recompute_k(integ.photo_static, state)(y))
+assert np.array_equal(k_adjoint, k_runner), int((k_adjoint != k_runner).sum())
+"""
+
+
+def test_photo_recompute_is_the_runner_photolysis_under_a_cloud():
+    """`make_photo_recompute_k` rebuilds the runner's photolysis rows bit for bit on a column with condensates.
+
+    The runner's mixing ratio sums the gas species only. The single-scattering albedo is a ratio within a layer, so a
+    total-species denominator changed J at roundoff only, but the docstring promises the runner's arithmetic.
+    """
+    from _helpers import run_child
+
+    run_child(_PHOTO_UNDER_A_CLOUD, network="thermo/NCHO_photo_network_lowT_Jupiter.txt", label="photo recompute")
 
 
 # Slow end-to-end regression on a real HD189 column

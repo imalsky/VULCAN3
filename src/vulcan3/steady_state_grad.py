@@ -488,9 +488,15 @@ def make_photo_recompute_k(
     from ._loop_branches import _make_photo_branch  # lazy: keep the module acyclic
 
     photo_branch = _make_photo_branch(runner_photo_static)
+    gas = runner_photo_static.gas_indx_mask
 
     def recompute_k(y: jnp.ndarray) -> jnp.ndarray:
-        ymix = y / jnp.sum(y, axis=1, keepdims=True)
+        # The runner's mixing ratio (`_step_control._make_clip_fn`): over the gas species when condensates exist.
+        if gas is None:
+            ymix = y / jnp.sum(y, axis=1, keepdims=True)
+        else:
+            ysum = jnp.sum(jnp.where(gas[None, :], y, 0.0), axis=1, keepdims=True)
+            ymix = jnp.where(ysum > 0, y / ysum, jnp.where(jnp.isfinite(ysum), 0.0, jnp.nan))
         return photo_branch(converged_state._replace(y=y, ymix=ymix)).k_arr
 
     return recompute_k

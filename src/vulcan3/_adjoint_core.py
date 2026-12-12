@@ -186,9 +186,11 @@ def _clip_dead_mask(G: np.ndarray, y: np.ndarray, gas_mask: np.ndarray, cfg: Con
     `_step_control._clip_prologue`: a finite value below `pos_cut` goes to 0. A populated gas driven negative is not
     the clip's: the runner rejects that step (`_step_control.populated_negative`), so the cell stays in the scan.
     """
-    G, y = np.asarray(G), np.asarray(y)
-    ymix = y / np.maximum(y.sum(axis=1, keepdims=True), np.finfo(np.float64).tiny)
-    populated_neg = (G < 0) & (ymix >= float(cfg.mtol)) & (y >= float(cfg.atol)) & np.asarray(gas_mask)[None, :]
+    G, y, gas_mask = np.asarray(G), np.asarray(y), np.asarray(gas_mask)
+    # The runner's carried ymix (`_step_control._make_clip_fn`): over the gas species, 0 on a layer with no gas.
+    ysum = np.where(gas_mask[None, :], y, 0.0).sum(axis=1, keepdims=True)
+    ymix = np.divide(y, ysum, out=np.zeros_like(y), where=ysum > 0)
+    populated_neg = (G < 0) & (ymix >= float(cfg.mtol)) & (y >= float(cfg.atol)) & gas_mask[None, :]
     dead: np.ndarray = (G < float(cfg.pos_cut)) & np.isfinite(G) & ~populated_neg
     return dead
 

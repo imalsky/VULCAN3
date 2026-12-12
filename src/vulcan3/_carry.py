@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import jax.numpy as jnp
+    import numpy as np
 
     from . import atm_refresh as _atm_refresh_mod, photo as _photo_mod
     from .chem import NetworkArrays
@@ -198,6 +199,9 @@ class _PhotoStatic(NamedTuple):
     f_diurnal: float  # diurnal flux average (1.0 tidally locked)
     flux_atol: float  # aflux_change masking floor
     ag0_is_zero: bool  # static: selects compute_flux branch
+    # The runner's mixing-ratio denominator (`_step_control._make_clip_fn`): the gas species when `non_gas_sp` is set,
+    # None for the sum over every species. Read by `steady_state_grad.make_photo_recompute_k`, not the photo branch.
+    gas_indx_mask: np.ndarray | None  # (ni,) bool
 
 
 class _Statics(NamedTuple):
