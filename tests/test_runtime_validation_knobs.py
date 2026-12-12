@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 _VALID = {
@@ -108,6 +109,8 @@ def test_silently_wrong_values_are_refused(bad):
     from vulcan3.runtime_validation import _validate_numerical_bounds
 
     assert _validate_numerical_bounds(SimpleNamespace(**_VALID)) == []
+    # A counter given as a NumPy integer, as a caller's array arithmetic makes it, is a valid count.
+    assert _validate_numerical_bounds(SimpleNamespace(**{**_VALID, "count_max": np.int64(10000)})) == []
     # .inf is the budget term's documented off switch.
     off = SimpleNamespace(**{**_VALID, "element_budget_tol": float("inf")})
     assert _validate_numerical_bounds(off) == []

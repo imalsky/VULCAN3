@@ -6,7 +6,7 @@ import importlib.util
 import logging
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -217,6 +217,14 @@ _COUNTERS = (
 )
 
 
+def _as_float(raw: Any) -> float:
+    """`float(raw)`, or NaN for a null or a non-number, so the caller's range check refuses it naming the key."""
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return math.nan
+
+
 def _validate_numerical_bounds(cfg: Config) -> list[str]:
     """Errors for knob values that would run to a silently wrong answer.
 
@@ -271,7 +279,7 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     # conv_step look-back compares the newest state with itself (op.py:1037 caps the look-back at count - conv_step).
     for key in _COUNTERS:
         raw = getattr(cfg, key)
-        v = float(raw) if isinstance(raw, int | float) else math.nan  # null or not a number: refused below
+        v = _as_float(raw)
         low = 2 if key == "conv_step" else 1
         if not (math.isfinite(v) and v.is_integer() and low <= v < 2**31):
             errors.append(f"{key}={raw!r} must be an integer in [{low}, 2**31).")
