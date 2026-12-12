@@ -4,8 +4,9 @@ The photolysis branch is built both ways from one state. On HD 189733 b's conver
 (`tests/data/adj_state_hd189.npz`, after one XLA call so `dflux_u` and `aflux` are real) and on lane copies of it with
 every species scaled by 0.7-1.3, solo and under vmap, the two give the same depth, fluxes, photolysis rates and
 `aflux_change` to roundoff, and the same tangents: solo, vmapped over directions as `run_jvp` takes them, and vmapped
-over lanes. A small isothermal case adds T-dependent cross sections. Run with JAX_PLATFORMS=cuda; elsewhere the tests
-skip.
+over lanes. A small isothermal case adds T-dependent cross sections. A batched run on the kernel keeps the freeze of a
+lane gone non-finite on a photolysis tick: its whole pre-step carry, photolysis fields included. Run with
+JAX_PLATFORMS=cuda, and VULCAN3_RUN_SLOW=1 for that batched run (full tier); elsewhere the tests skip.
 """
 
 from __future__ import annotations
@@ -166,3 +167,22 @@ def test_kernel_matches_xla_with_t_dependent_cross_sections(monkeypatch):
     photo_static, s = _setup(cfg)
     assert photo_static.photo_data.absp_T_cross.shape[0] > 0
     _check(photo_static, s, monkeypatch)
+
+
+@pytest.mark.slow
+def test_kernel_lane_gone_nonfinite_keeps_its_whole_carry(monkeypatch):
+    """`test_vmap_photo_batch`'s non-finite lane, on a runner built with the kernel's photolysis column."""
+    _require_cuda()
+    from test_vmap_photo_batch import check_lane_gone_nonfinite_keeps_its_whole_carry
+
+    from vulcan3 import _loop_branches
+
+    built = []
+
+    def takes_kernel() -> bool:
+        built.append(True)
+        return True
+
+    monkeypatch.setattr(_loop_branches, "_takes_gpu_column", takes_kernel)
+    check_lane_gone_nonfinite_keeps_its_whole_carry()
+    assert built, "the runner did not build its photolysis branch, so the kernel was not tested"

@@ -146,7 +146,11 @@ def test_photo_lane_matches_its_solo_run():
 
 @pytest.mark.strict_isolation
 def test_lane_gone_nonfinite_on_a_photo_tick_keeps_its_whole_carry():
-    """A lane whose step goes non-finite freezes at its last good carry, leaf for leaf and bitwise.
+    check_lane_gone_nonfinite_keeps_its_whole_carry()
+
+
+def check_lane_gone_nonfinite_keeps_its_whole_carry():
+    """Check that a lane whose step goes non-finite freezes at its last good carry, leaf for leaf and bitwise.
 
     This holds when that step's tick updated its photolysis arrays too. The batched freeze never re-selects the
     convergence ring (the step writes its slot already frozen) and reads the pre-step photolysis arrays only inside
