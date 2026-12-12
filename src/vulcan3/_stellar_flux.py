@@ -49,8 +49,8 @@ def read_sflux_binned(
     Raises
     ------
     ValueError
-        If the flux columns are malformed, non-finite, negative or not sorted, or `bins` lacks one internal
-        `dbin_12trans` node.
+        If the flux columns are malformed, non-finite, negative or not sorted, no bin lies inside the file's
+        wavelength range, or `bins` lacks one internal `dbin_12trans` node.
     """
     if sflux_raw is None:
         sflux_raw = np.genfromtxt(
@@ -87,6 +87,14 @@ def read_sflux_binned(
             f"min diff {np.diff(raw_lambda).min():g}, min flux {raw_flux.min():g})"
         )
 
+    # With no bin inside the file the flux is zero everywhere, and the energy diagnostic below indexes past the table
+    # (VULCAN 2's build_atm.py:641-649 does the same).
+    if bins_np[0] >= raw_lambda[-1] or bins_np[-1] < raw_lambda[0]:
+        raise ValueError(
+            f"stellar flux {cfg.sflux_file} spans [{raw_lambda[0]:g}, {raw_lambda[-1]:g}] nm and the photolysis bins "
+            f"span [{bins_np[0]:g}, {bins_np[-1]:g}] nm: they do not overlap, so there is no light to photolyse. "
+            "Set photo_lambda_min and photo_lambda_max inside the file's range, or use another sflux_file."
+        )
     # Bins and the star file are independent; warn when bins outside the file
     # are zero-filled.
     if bins_np[0] < raw_lambda[0] or bins_np[-1] > raw_lambda[-1]:

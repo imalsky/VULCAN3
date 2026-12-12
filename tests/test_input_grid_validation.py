@@ -57,6 +57,9 @@ _CFG = SimpleNamespace(
             np.array([2.0, 3.0, 4.0, 6.0, 8.0]),
             _sflux((1.0, 1.0), (5.0, 1.0), (4.0, 1.0), (9.0, 1.0)),
         ),
+        # bins wholly above or wholly below the file
+        lambda: read_sflux_binned(_CFG, np.array([2.0, 3.0, 4.0, 6.0, 8.0]), _sflux((0.1, 1.0), (1.0, 1.0))),
+        lambda: read_sflux_binned(_CFG, np.array([2.0, 3.0, 4.0, 6.0, 8.0]), _sflux((10.0, 1.0), (20.0, 1.0))),
         # grid without the dbin_12trans node
         lambda: read_sflux_binned(
             _CFG,
