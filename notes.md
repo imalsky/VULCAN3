@@ -842,7 +842,8 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   and raise on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
   `make_photo_recompute_k` takes the runner's mixing ratio, over the gas species when `non_gas_sp` is set; the audit's
   `_clip_dead_mask` and its scan floor (`ymix >= _AUDIT_MIN_YMIX`) do under condensation only (with `non_gas_sp` and settling alone, `make_body_terms` passes no
-  gas mask: todo). The total-species sum they used moved J at roundoff only, since the single-scattering albedo is a
+  gas mask, so they divide by every species and the runner by the gases: left, "Decided by the maintainer, not to be
+  re-opened"). The total-species sum they used moved J at roundoff only, since the single-scattering albedo is a
   ratio within a layer: 245 cells, up to 9.7e-12 relative, on a 60-layer test column with a cloud of a sixth of each
   layer, against the photo branch fed the clip's ratio [M]. The carried ymix at a converged condensing state is not
   exactly y over its gas sum (condensates skip the rebalance, the relax kernels rescale); that gap is not measured.
@@ -1402,6 +1403,10 @@ packaged default's load) and is never refused.
   vulcan3 on the corrected ones, and with an unpinned seed its step count could change between runs. A dry copy
   of the pinned clone with both deltas holds the vendored `NCHO_photo_network.txt`, `all_compose.txt`, `N_2D` and
   `HNO3` byte for byte [M]. The benchmark has not been rerun on the new protocol ("Evidence behind the numerical rules").
+- The maintainer decided: a settling-only column (`non_gas_sp` set, `use_condense` off) keeps the adjoint body map
+  and the audit's `_clip_dead_mask` dividing by every species while the runner divides by the gases, because no
+  shipped config is one: every config with `use_settling` on also has `use_condense` on (Earth, Jupiter, K2-18b) [M].
+  The fix, if ever wanted, is the gas mask from `_build_statics.gas_mask` whenever `non_gas_sp` is set ("Adjoint record").
 
 ## Known and deliberately untracked
 
