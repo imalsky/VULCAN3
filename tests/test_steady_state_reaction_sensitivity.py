@@ -135,6 +135,28 @@ def test_non_finite_diagnostics_refuse_instead_of_passing():
     assert "probe_non_finite" in {f["code"] for f in report["findings"]}
 
 
+def test_audit_scan_reads_the_gas_mixing_ratio():
+    """With a condensate, the audit's scan floor uses the runner's gas-only mixing ratio.
+
+    A gas at 1e-10 cm^-3 under a 1e10 cm^-3 cloud is 1e-20 of the total but all of the gas column, so its defect counts.
+    """
+    from vulcan3 import _adjoint_audit
+    from vulcan3.config import default_config
+    from vulcan3.steady_state_grad import BodyTerms
+
+    def doubled_gas(*_args):
+        return None, lambda y: y.at[:, 0].multiply(2.0), None, None
+
+    y = jnp.asarray([[1e-10, 1e10]] * 3)
+    terms = BodyTerms(gas_mask=jnp.asarray([True, False]))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_adjoint_audit, "_make_body_map", doubled_gas)
+        report = _adjoint_audit.audit_adjoint_scope(
+            y, None, None, None, cfg=default_config(), body_terms=terms, print_report=False
+        )
+    assert report["max_rel_defect"] == pytest.approx(1.0)
+
+
 def test_poor_convergence_warns():
     """A poor residual or a loose fixed point warns though the caller never inspects `info`; a good solve is silent."""
     import warnings as _w

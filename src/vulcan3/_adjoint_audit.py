@@ -312,15 +312,16 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
         )
     defect = np.abs(G_np - y_np)
     fp_err_global = float(defect.max() / max(float(np.abs(y_np).max()), _UNDERFLOW_DENOM))
-    ymix = y_np / np.maximum(y_np.sum(axis=1, keepdims=True), _UNDERFLOW_DENOM)
-
-    # Exclude cells the zero-clip owns: they have no fixed point, and
-    # _AUDIT_MIN_YMIX (a mixing ratio) cannot catch the absolute cm^-3 clip window.
     gas_mask = (
         np.asarray(body_terms.gas_mask)
         if body_terms is not None and body_terms.gas_mask is not None
         else np.ones(y_np.shape[1], dtype=bool)
     )
+    # The runner's mixing ratio is over the gas species only (`_clip_dead_mask`).
+    ymix = y_np / np.maximum(np.where(gas_mask[None, :], y_np, 0.0).sum(axis=1, keepdims=True), _UNDERFLOW_DENOM)
+
+    # Exclude cells the zero-clip owns: they have no fixed point, and
+    # _AUDIT_MIN_YMIX (a mixing ratio) cannot catch the absolute cm^-3 clip window.
     clip_dead = _clip_dead_mask(G_np, y_np, gas_mask, cfg)
     scanned = (y_np > 0.0) & (ymix >= _AUDIT_MIN_YMIX)
     rel_full = np.where(scanned, defect / np.maximum(y_np, _UNDERFLOW_DENOM), 0.0)
