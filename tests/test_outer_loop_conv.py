@@ -122,12 +122,12 @@ def test_a_looser_slope_threshold_ends_the_run_sooner(monkeypatch):
     """
     import vulcan3
     import vulcan3.legacy_io as op
-    from vulcan3 import op_jax, outer_loop, runtime_validation
+    from vulcan3 import _validate_numbers, op_jax, outer_loop
     from vulcan3.state import RunState
 
     # This column's slope is still 1e-4 s^-1 after 3000 steps, so only a threshold validation refuses can flip it.
-    monkeypatch.setattr(runtime_validation, "_SLOPE_MIN_CAP_MAX", 1.0e-2)
-    monkeypatch.setattr(runtime_validation, "_SLOPE_MIN_FLOOR_MAX", 1.0e-2)
+    monkeypatch.setattr(_validate_numbers, "_SLOPE_MIN_CAP_MAX", 1.0e-2)
+    monkeypatch.setattr(_validate_numbers, "_SLOPE_MIN_FLOOR_MAX", 1.0e-2)
 
     counts = {}
     for name, loose in (("default", {}), ("loose", {"slope_min_cap": 1.0e-2, "slope_min_floor": 1.0e-2})):

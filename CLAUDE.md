@@ -189,4 +189,4 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 ## Where things live
 
 Module map: `docs/architecture.md`. Config keys and refusals: `configs/default.yaml`, `config.py`,
-`runtime_validation.py`. Known defects in every repo: notes "Known bugs, all repos".
+`runtime_validation.py`, `_validate_numbers.py`. Known defects in every repo: notes "Known bugs, all repos".

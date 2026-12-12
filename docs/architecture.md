@@ -22,7 +22,7 @@ writes a `.vul` pickle from a `RunState` only.
 | `state`, `_legacy_containers` | pytrees and the pre-loop pipeline; the legacy views |
 | `_settings` | the one Python reader of `VULCAN3_*` (the CUDA kernel also reads `VULCAN3_BT_BUFFERS`) |
 | `__init__`, `_version` | float64 switch and the public names; the version string |
-| `config`, `runtime_validation` | YAML-backed configuration; pre-run validation of it |
+| `config`, `runtime_validation`, `_validate_numbers` | YAML-backed configuration; pre-run validation of it; the bound checks on its numeric knobs |
 | `_paths`, `paths` | package-root discovery and data-path resolution; the public `resolve_data_path` |
 | `network`, `chem_funs`, `composition` | network parser; the network parsed once at import with its tables; per-species composition and mass tables |
 | `chem`, `make_chem_funs`, `rates_jax`, `gibbs` | network arrays and the analytical Jacobian; codegen for the chemistry RHS; the rate-coefficient build on the AD graph; NASA-9 thermo table I/O and shared constants |

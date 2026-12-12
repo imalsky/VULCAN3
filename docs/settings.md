@@ -1,6 +1,6 @@
 # Settings
 
-Run settings are config keys: `configs/default.yaml` lists them, and `config.py` and `runtime_validation.py` hold the refusals.
+Run settings are config keys: `configs/default.yaml` lists them, and `config.py`, `runtime_validation.py` and `_validate_numbers.py` hold the refusals.
 A config file is complete, as VULCAN 2's `vulcan_cfg.py` is: it states every key, and `load_config` refuses a file that omits one.
 No key has a default value. For a new case, copy `default.yaml` (the HD 189733 b case) and change what differs. Three keys
 are functions of others and may be left out: `dt_max` (`runtime` times 1e-5, at most 1e15 s), `photo_switch_longdy_thresh`
