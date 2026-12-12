@@ -334,7 +334,7 @@ def load_TPK(cfg: Config, pco: np.ndarray, *, pico: np.ndarray) -> dict[str, np.
     Raises
     ------
     ValueError
-        If a mode is unknown, a ``file`` profile lacks its column, or a ``table`` file has the wrong layer count.
+        If a mode is unknown, a ``file`` profile lacks its column, or a saved run has the wrong layer count.
     """
     nz = int(pco.shape[0])
     atm_type = cfg.atm_type
@@ -394,12 +394,12 @@ def load_TPK(cfg: Config, pco: np.ndarray, *, pico: np.ndarray) -> dict[str, np.
     elif atm_type == "table":
         logger.info("Initializing PT from the previous run %s", cfg.vul_ini)
         prev = np.genfromtxt(resolve_data_path(cfg.vul_ini), names=True, dtype=None, skip_header=1)
-        if not nz == len(prev["Pressure"]):
-            raise ValueError(f"{cfg.vul_ini} has {len(prev['Pressure'])} layers, the config's nz is {nz}.")
         out["pco"] = np.asarray(prev["Pressure"], dtype=np.float64)
         Tco = np.asarray(prev["Temp"], dtype=np.float64)
     else:
         raise ValueError(f'\n"atm_type"={atm_type!r} cannot be recognized.\nPlease reassign it in the config.')
+    if len(Tco) != nz:  # a saved run (vulcan_ini, table) on another grid
+        raise ValueError(f"{cfg.vul_ini} has {len(Tco)} layers, the config's nz is {nz}.")
     out["Tco"] = Tco
 
     # Read each profile's knob directly so a missing one raises, as in master.

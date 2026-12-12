@@ -693,6 +693,8 @@ def _load_vulcan_ini_y(data_atm: types.SimpleNamespace) -> tuple[np.ndarray, lis
     y = np.zeros((nz_, chem_funs.ni), dtype=np.float64)
     prev_species = vul_data["variable"]["species"]
     prev_y = vul_data["variable"]["y"]
+    if not nz_ == len(prev_y):
+        raise ValueError(f"{_CFG.vul_ini} has {len(prev_y)} layers, the config's nz is {nz_}.")
     for sp in species:
         if sp in prev_species:
             y[:, species.index(sp)] = prev_y[:, prev_species.index(sp)]

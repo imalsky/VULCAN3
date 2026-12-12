@@ -32,7 +32,7 @@ __all__ = [
 
 
 # Knobs read as lists or mappings throughout setup and the runner: `null` in a config is not "empty".
-_LIST_KNOBS = ("condense_sp", "non_gas_sp", "fix_species", "T_cross_sp", "scat_sp", "use_fix_sp_bot")
+_LIST_KNOBS = ("condense_sp", "non_gas_sp", "fix_species", "T_cross_sp", "scat_sp", "use_fix_sp_bot", "remove_list")
 
 
 # Rejections before a force-accept; `_loop_body._decide_step`. The one value allowed.
@@ -212,6 +212,8 @@ _COUNTERS = (
     "hybrid_central_steps_capped",
     "ini_update_photo_frq",
     "final_update_photo_frq",
+    "print_prog_num",
+    "save_evo_frq",
 )
 
 
@@ -268,10 +270,11 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
     # int32 in the runner; the cadences are modulo divisors there (x % 0 does not raise in XLA). A one-slot
     # conv_step look-back compares the newest state with itself (op.py:1037 caps the look-back at count - conv_step).
     for key in _COUNTERS:
-        v = float(getattr(cfg, key))
+        raw = getattr(cfg, key)
+        v = float(raw) if isinstance(raw, int | float) else math.nan  # null or not a number: refused below
         low = 2 if key == "conv_step" else 1
         if not (math.isfinite(v) and v.is_integer() and low <= v < 2**31):
-            errors.append(f"{key}={v:g} must be an integer in [{low}, 2**31).")
+            errors.append(f"{key}={raw!r} must be an integer in [{low}, 2**31).")
     # A unit slip (degrees, percent) runs on to a plausible wrong answer.
     sl_angle = float(cfg.sl_angle)
     if not 0.0 <= sl_angle < math.pi / 2.0:
@@ -499,6 +502,21 @@ def _validate_condensation_network(cfg: Config, net: Network) -> list[str]:
     return errors
 
 
+def _validate_names(cfg: Config) -> list[str]:
+    """Errors for a reaction id or an output name the run would read wrongly without a word."""
+    errors: list[str] = []
+    # Master's rate table is a dict (store.py:26), so an id outside the network is a silent no-op there (op.py:314-316).
+    nr = chem_funs.NETWORK.nr
+    bad_rows = [i for i in cfg.remove_list if not 1 <= int(i) <= nr]
+    if bad_rows:
+        errors.append(f"remove_list ids {bad_rows} are not reactions of {cfg.network!r}: give ids in [1, {nr}].")
+    # The cfg snapshot and the end-of-run messages strip the 4-character suffix (legacy_io, as master does).
+    out_name = str(cfg.out_name)
+    if not (out_name.endswith(".vul") and len(out_name) > len(".vul")):
+        errors.append(f"out_name={cfg.out_name!r} must be a file name ending in '.vul', e.g. 'run1.vul'.")
+    return errors
+
+
 def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per knob, in order)
     """Raise `RuntimeConfigError` if cfg is unsupported or required files are missing.
 
@@ -545,6 +563,7 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
                 "has them."
             )
 
+    errors.extend(_validate_names(cfg))
     fix_sp = list(cfg.fix_species)
     if fix_sp and not bool(cfg.use_condense):
         errors.append("fix_species is set but use_condense=False; this configuration is inconsistent.")

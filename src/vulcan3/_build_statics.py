@@ -191,7 +191,7 @@ def build_statics(integ: OuterLoop, var: types.SimpleNamespace, atm: types.Simpl
         fix_species_use_relax_top=jnp.asarray(fix_species_use_relax_top),
         save_evolution=capture_evo,
         save_evo_frq=int(integ._cfg.save_evo_frq),
-        save_evo_n_max=(int(np.ceil(evo_steps / max(int(integ._cfg.save_evo_frq), 1))) + 1 if capture_evo else 1),
+        save_evo_n_max=(int(np.ceil(evo_steps / int(integ._cfg.save_evo_frq))) + 1 if capture_evo else 1),
     )
 
 

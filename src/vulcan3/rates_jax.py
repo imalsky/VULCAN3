@@ -443,20 +443,26 @@ def apply_remove_list(net: Network, k: _ArrayT, remove_list: Iterable[int] | Non
     k : np.ndarray or jnp.ndarray [nr + 1, nz]
         Rate constants, units as `build_rate_array`.
     remove_list : iterable of int or None
-        Rows to zero; indices outside 0..nr are skipped.
+        Rows to zero, reaction ids in 1..nr.
 
     Returns
     -------
     np.ndarray or jnp.ndarray [nr + 1, nz]
         `k` with those rows zero, the same kind as `k`.
+
+    Raises
+    ------
+    ValueError
+        If an id is outside 1..nr.
     """
     if not remove_list:
         return k
+    ids = [int(i) for i in remove_list]
+    bad = [i for i in ids if not 1 <= i <= net.nr]
+    if bad:
+        raise ValueError(f"remove_list ids {bad} are not reactions of this network: give ids in [1, {net.nr}].")
     rm = np.zeros(net.nr + 1, dtype=bool)
-    for i in remove_list:
-        idx = int(i)
-        if 0 <= idx <= net.nr:
-            rm[idx] = True
+    rm[ids] = True
     if isinstance(k, np.ndarray):
         return np.where(rm[:, None], 0.0, k)
     return jnp.where(jnp.asarray(rm)[:, None], 0.0, k)

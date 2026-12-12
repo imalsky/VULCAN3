@@ -281,10 +281,10 @@ def _read_text(name_or_path: str | os.PathLike) -> str:
 
     Resolution order: an explicit path or ``*.yaml``/``*.yml`` file; else a bare
     name resolved CWD-first (``./configs/<name>.yaml``) then from the packaged
-    ``vulcan3/configs/<name>.yaml``.
+    ``vulcan3/configs/<name>.yaml``. A directory of that name is not a config file, so it does not stop the lookup.
     """
     p = Path(name_or_path)
-    if p.suffix in (".yaml", ".yml") or p.exists():
+    if p.suffix in (".yaml", ".yml") or p.is_file():
         if not p.is_file():
             raise FileNotFoundError(f"config file not found: {name_or_path}")
         return p.read_text()

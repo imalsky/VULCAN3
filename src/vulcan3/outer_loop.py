@@ -732,8 +732,9 @@ class OuterLoop:
             raise RuntimeError(
                 "run_queue called before the runner was built; call prepare_runstate on at least one profile first."
             )
+        # 0 when `jobs` has no array leaf; `runner_queue` then refuses it, naming the job axis.
         self._refuse_shared_surface_pin(
-            next(int(np.shape(x)[0]) for x in jax.tree_util.tree_leaves(jobs) if np.ndim(x))
+            next((int(np.shape(x)[0]) for x in jax.tree_util.tree_leaves(jobs) if np.ndim(x)), 0)
         )
         # The callables are part of the key, not their `id`s: holding them
         # keeps a dead closure's id from being reused by a new one.

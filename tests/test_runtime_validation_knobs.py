@@ -37,6 +37,8 @@ _VALID = {
     "dttry": 1.0e-10,
     "ini_update_photo_frq": 100,
     "final_update_photo_frq": 5,
+    "print_prog_num": 500,
+    "save_evo_frq": 10,
 }
 _NAN = float("nan")
 
@@ -90,9 +92,12 @@ _NAN = float("nan")
                 "final_update_photo_frq",
                 "hybrid_central_steps",
                 "hybrid_central_steps_capped",
+                "print_prog_num",
+                "save_evo_frq",
             )
             for v in (0, 1.5, _NAN, 2**31)
         ),
+        {"count_max": None},
     ],
     ids=repr,
 )
@@ -138,3 +143,103 @@ def test_a_diffusion_option_the_run_would_ignore_is_refused(flags, expect):
     )
     errors = _validate_diffusion_flags(cfg)
     assert errors == [] if expect is None else any(expect in e for e in errors), errors
+
+
+def _vul_file(tmp_path, nz):
+    """Write a previous run's `.vul` pickle with `nz` layers, as the vulcan_ini modes read it."""
+    import pickle
+
+    import numpy as np
+
+    path = tmp_path / "prev.vul"
+    with path.open("wb") as fh:
+        pickle.dump({"atm": {"Tco": np.full(nz, 500.0)}, "variable": {"species": ["H2"], "y": np.ones((nz, 1))}}, fh)
+    return path
+
+
+def _ini_tp(tmp_path, _monkeypatch):
+    import numpy as np
+    from _helpers import make_pco, tpk_cfg
+
+    from vulcan3._tp_kzz import load_TPK
+
+    pico = make_pco(1e9, 1e-2, 11)
+    cfg = tpk_cfg(atm_type="vulcan_ini", vul_ini=str(_vul_file(tmp_path, 4)))
+    load_TPK(cfg, np.sqrt(pico[1:] * pico[:-1]), pico=pico)
+
+
+def _ini_y(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from vulcan3 import ini_abun
+
+    monkeypatch.setattr(ini_abun, "_CFG", SimpleNamespace(vul_ini=str(_vul_file(tmp_path, 4)), use_ion=False))
+    ini_abun._load_vulcan_ini_y(SimpleNamespace(pco=np.logspace(9, -2, 10)))
+
+
+def _validate(**overrides):
+    def call(_tmp_path, _monkeypatch):
+        from vulcan3.config import load_config
+        from vulcan3.runtime_validation import validate_runtime_config
+
+        validate_runtime_config(load_config("default", **overrides))
+
+    return call
+
+
+def _remove_row_past_the_network(_tmp_path, _monkeypatch):
+    import numpy as np
+
+    from vulcan3 import chem_funs, rates_jax
+
+    nr = chem_funs.NETWORK.nr
+    rates_jax.apply_remove_list(chem_funs.NETWORK, np.ones((nr + 1, 3)), [nr + 1])
+
+
+def _queue_without_an_array_leaf(_tmp_path, _monkeypatch):
+    import functools
+
+    from vulcan3._runner_queue import runner_queue
+    from vulcan3.config import load_config
+    from vulcan3.outer_loop import OuterLoop
+
+    integ = OuterLoop.__new__(OuterLoop)  # the job-axis check runs before the runner reads its closure
+    integ._cfg = load_config("default")
+    integ._runner_queue = functools.partial(runner_queue, None, None)
+    integ._vrunner_queue = {}
+    integ.run_queue(lambda job: job, (), 1, lambda final: final)
+
+
+def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
+    from vulcan3.config import load_config
+
+    (tmp_path / "W39b").mkdir()  # a per-case run folder
+    monkeypatch.chdir(tmp_path)
+    assert load_config("W39b").out_name == "W39b.vul"
+
+
+@pytest.mark.parametrize(
+    ("call", "error", "match"),
+    [
+        (_validate(out_name="run1"), ValueError, "out_name='run1' must be a file name ending in '.vul'"),
+        (_validate(out_name=".vul"), ValueError, "out_name='.vul'"),
+        (_validate(remove_list=[0]), ValueError, r"remove_list ids \[0\] are not reactions"),
+        (_validate(remove_list=None), ValueError, "remove_list"),
+        (_validate(count_max=None), ValueError, r"count_max=None must be an integer"),
+        (_remove_row_past_the_network, ValueError, "remove_list ids"),
+        (_ini_tp, ValueError, "has 4 layers, the config's nz is 10"),
+        (_ini_y, ValueError, "has 4 layers, the config's nz is 10"),
+        (_queue_without_an_array_leaf, ValueError, "one leading job axis"),
+        (_config_name_beside_a_folder_of_that_name, None, None),
+    ],
+    ids=lambda v: getattr(v, "__name__", None),
+)
+def test_a_bad_setting_is_refused_where_it_is_read(call, error, match, tmp_path, monkeypatch):
+    """Each refusal names the key or the file and its value, before a run spends time on it."""
+    if error is None:
+        call(tmp_path, monkeypatch)
+        return
+    with pytest.raises(error, match=match):
+        call(tmp_path, monkeypatch)

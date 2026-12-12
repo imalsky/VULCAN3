@@ -310,8 +310,11 @@ Refused or not ported (no physics change)
   species. No result changes.
 - Refused where upstream is silent or fails late: an unknown condensate (a silent no-op upstream), `dbin_12trans`
   outside the bin range (C15b), duplicate reactions, unparsable or radiative network rows, an `atom_list` element no
-  species carries (C13), a non-network `const_mix` key, a `conver_ignore` or `diff_esc` name the network lacks, and a
-  `fix_species` entry with no saturation curve under a cold-trap pin (it pinned no layer; upstream raises on all three).
+  species carries (C13), a non-network `const_mix` key, a `conver_ignore` or `diff_esc` name the network lacks, a
+  `fix_species` entry with no saturation curve under a cold-trap pin (it pinned no layer; upstream raises on all three),
+  a `remove_list` id outside 1..nr (upstream's rate table is a dict, so it adds a stray key: `store.py:26`,
+  `op.py:314-316`), an `out_name` without the `.vul` suffix the cfg snapshot strips, a `print_prog_num` or
+  `save_evo_frq` below 1, and a `vulcan_ini` file whose layer count is not `nz` (a broadcast error upstream).
   Condensation settings upstream accepts and ignores: a condensate outside `non_gas_sp` (it diffuses as a gas), a
   `remove_list` id on a live condensation row (the rate update rewrites it), a `condense_sp` entry nothing acts on.
   A `use_relax` gas whose condensate the network lacks is refused too: it was a bare `KeyError` at setup.
