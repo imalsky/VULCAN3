@@ -299,7 +299,7 @@ def build_refresh_static(integ: OuterLoop, atm: types.SimpleNamespace) -> _atm_r
     Captures the T-P profile, planetary constants, species masses, and
     the reference layer / boundary z-value from `atm`, cfg and the
     composition table (no `var`). Built with the runner and again per
-    profile by `_profile_vars_from_runstate`; the refresh statics are
+    profile by `_pack_state._profile_vars`; the refresh statics are
     fixed for the run.
     """
     from . import composition
