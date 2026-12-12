@@ -3,8 +3,9 @@
 `make_two_stream_column` returns what `photo.compute_tau_jax` and `photo.compute_flux_jax` give the photolysis branch.
 One Triton program per block of bins walks the layers in order: top down for the depth, the direct beam and the down
 sweep, bottom up for the up sweep and the actinic flux. The XLA pair sums the depth with a cumsum and runs the sweeps
-as associative scans, so the two agree to roundoff, not bitwise. The tangent is the XLA pair's (`custom_jvp`). Taken
-under `VULCAN3_SOLVER=ffi` on a CUDA device (`_loop_branches._make_photo_branch`); notes "Efficiency program".
+as associative scans, and the kernel multiplies by reciprocals where the pair divides, so the two agree to roundoff,
+not bitwise. The tangent is the XLA pair's (`custom_jvp`). Taken under `VULCAN3_SOLVER=ffi` on a CUDA device
+(`_loop_branches._make_photo_branch`); notes "Efficiency program".
 """
 
 from __future__ import annotations
@@ -130,23 +131,24 @@ def _kernel_column(
             phi = (zeta_m * zeta_m - zeta_p * zeta_p) * tran
             i_u = phi * g_p * dir0 - (xi * g_m + chi * g_p) * dir1
             i_d = phi * g_m * dir1 - (chi * g_m + xi * g_p) * dir0
-            a = phi / chi
-            d0 = a * d_above + (-xi * ld(dup_ref, z) + i_d * inv_mu) / chi
+            inv_chi = 1.0 / chi  # one divide for three, as `to_photons` below: FP64 divides are slow
+            a = phi * inv_chi
+            d0 = a * d_above + (-xi * ld(dup_ref, z) + i_d * inv_mu) * inv_chi
             st(a_ref, z, a)
-            st(bu_ref, z, (-xi * d_above + i_u * inv_mu) / chi)  # the up sweep's offset reads dflux_d[z + 1]
+            st(bu_ref, z, (-xi * d_above + i_u * inv_mu) * inv_chi)  # the up sweep's offset reads dflux_d[z + 1]
             st(dd_ref, z, d0)
             return t0, s0, d0
 
         jax.lax.fori_loop(0, nz, down, (zero, sf_top, zero))
         st(du_ref, 0, zero)
-        hc_over = hc / wavelength
+        to_photons = wavelength * (1.0 / hc)
 
         def up(z: jnp.ndarray, carry: Carry) -> Carry:  # bottom up: dflux_u, aflux
             u0, d0, s0 = carry
             u1 = ld(a_ref, z) * u0 + ld(bu_ref, z)
             d1, s1 = ld(dd_ref, z + 1), ld(sf_ref, z + 1)
             st(du_ref, z + 1, u1)
-            st(af_ref, z, (0.5 * (s0 + s1) + 0.5 * (u0 + u1 + d1 + d0) / edd) / hc_over)
+            st(af_ref, z, (0.5 * (s0 + s1) + (0.5 / edd) * (u0 + u1 + d1 + d0)) * to_photons)
             return u1, d1, s1
 
         jax.lax.fori_loop(0, nz, up, (zero, ld(dd_ref, 0), ld(sf_ref, 0)))
