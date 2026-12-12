@@ -313,14 +313,20 @@ Refused or not ported (no physics change)
   species carries (C13), a non-network `const_mix` key, a `conver_ignore` or `diff_esc` name the network lacks, a
   `fix_species` entry with no saturation curve under a cold-trap pin (it pinned no layer; upstream raises on all three),
   a `remove_list` id outside 1..nr (upstream's rate table is a dict, so it adds a stray key: `store.py:26`,
-  `op.py:314-316`), an `out_name` without the `.vul` suffix the cfg snapshot strips, a `print_prog_num` or
-  `save_evo_frq` below 1, and a `vulcan_ini` file whose layer count is not `nz` (a broadcast error upstream).
+  `op.py:314-316`), an `out_name` without the `.vul` suffix the cfg snapshot strips or with a folder part (the
+  snapshot and the `.vul` are written after the run, and only `output_dir` is made), a `print_prog_num` or
+  `save_evo_frq` below 1, and a `vulcan_ini` file whose layer count is not `nz` (a broadcast error upstream). A
+  missing `vul_ini` file is refused at validation when `atm_type` or `ini_mix` reads it (`vulcan_ini`, `table`).
+  Stellar-flux bins that do not overlap the `sflux_file` range at all are refused (upstream raises an `IndexError`
+  or runs on a wrapped index, `build_atm.py:641-649`); a partial overlap still warns and zero-fills.
   Settings a run would misread without a word are refused too, with the key and value: `st_factor` outside (0, 1)
   (at 1 or more the look-back slot is the one before the newest, so any run reads as converged; upstream does the
   same, `op.py:1031`), a list knob given as a bare string (read letter by letter) or holding a YAML boolean (an
   unquoted `NO`), a non-integer `remove_list` id (the photolysis row map and the rate table compared it differently),
   a negative `const_Kzz` or `K_max`, `K_p_lev` <= 0, an `atom_list` without H, a non-integer `nz`, `count_max: .inf`,
-  `orbit_radius` <= 0 under photolysis, a boundary-flux row that is short or not finite (upstream indexes it bare,
+  `orbit_radius`, `r_star` or `edd` <= 0 under photolysis, a counter given as a string or a boolean, a null or
+  non-numeric bound, `adapt_rtol_dec_period` or `adapt_rtol_inc_period` below 1 under `use_adapt_rtol`, a
+  boundary-flux row that is short or not finite (upstream indexes it bare,
   `build_atm.py:756-770`; an indented `#` line is still no comment there or here), and `run_queue(chunk=)`,
   `n_solves` and `reaction_rates(top=)` below 1.
   Condensation settings upstream accepts and ignores: a condensate outside `non_gas_sp` (it diffuses as a gas), a
@@ -830,7 +836,7 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
 - `photo_recompute_k`: W39b `OH + H2 -> H2O + H` frozen-J error 11.2-13.0% -> 0.2%. `"auto"` and `None` mean no feedback
   and raise on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
   `make_photo_recompute_k` takes the runner's mixing ratio, over the gas species when `non_gas_sp` is set; the audit's
-  `_clip_dead_mask` does under condensation only (with `non_gas_sp` and settling alone, `make_body_terms` passes no
+  `_clip_dead_mask` and its scan floor (`ymix >= _AUDIT_MIN_YMIX`) do under condensation only (with `non_gas_sp` and settling alone, `make_body_terms` passes no
   gas mask: todo). The total-species sum they used moved J at roundoff only, since the single-scattering albedo is a
   ratio within a layer: 245 cells, up to 9.7e-12 relative, on a 60-layer test column with a cloud of a sixth of each
   layer, against the photo branch fed the clip's ratio [M]. The carried ymix at a converged condensing state is not
@@ -1255,7 +1261,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
 - `exoclime/VULCAN` redirects to the VULCAN 3 line (its `vulcan_cfg.py` is
   byte-identical to `vulcan3_vm_branch`): the pinned clones are the only VULCAN 2
   reference.
-- Declared code deltas (`tests/oracle.py`) also reach `bench_table1.sh`'s scratch copy.
+- Declared code deltas (`tests/oracle.py`) also reach `bench_table1.sh`'s scratch copy; its data deltas and
+  `PYTHONHASHSEED=0` do not (todo).
   Master's 20-step trajectory depends on the hash seed, so oracle subprocesses pin
   `PYTHONHASHSEED=0`.
 - Upstream changed `NCHO_photo_network.txt`, `SNCHO_photo_network.txt`,
@@ -1384,6 +1391,9 @@ packaged default's load) and is never refused.
 
 ## Known and deliberately untracked
 
+- `photo_setup._load_thresholds` reads `thresholds.txt` twice, with a different `skip_header` for the labels and the
+  wavelengths, as upstream does (`op.py:512-513`): a custom file with no header row pairs each label with the next
+  row's wavelength. The shipped file has a header.
 - Two solo runs on one `OuterLoop` with condensation and `use_sat_surfaceH2O` reuse the first profile's surface H2O
   pin: the runner is built once (`outer_loop.ensure_runner`). Batches and queues of several profiles refuse it; build
   a new `OuterLoop` per T-P profile.
