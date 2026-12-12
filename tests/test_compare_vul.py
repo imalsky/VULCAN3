@@ -30,6 +30,21 @@ def test_agreement_and_a_difference(tmp_path):
     assert _compare(tmp_path, ymix=_YMIX * 2.0) == 1
 
 
+@pytest.mark.parametrize(("species", "match"), [("h2o", "not in both outputs"), ("h2o,H2", "h2o")])
+def test_a_named_species_missing_from_an_output_is_refused(tmp_path, species, match):
+    ref, test = _vul(tmp_path / "ref.vul"), _vul(tmp_path / "test.vul")
+    with pytest.raises(SystemExit, match=match):
+        main([ref, test, "--species", species])
+
+
+def test_a_default_list_with_no_species_in_both_outputs_is_refused(tmp_path):
+    data = {"atm": {"pco": _PCO_BAR * 1e6}, "variable": {"species": ["Ar"], "ymix": _YMIX}}
+    ref = tmp_path / "ref.vul"
+    ref.write_bytes(pickle.dumps(data))
+    with pytest.raises(SystemExit, match="nothing was compared"):
+        main([str(ref), str(ref)])
+
+
 @pytest.mark.parametrize(
     ("test", "match"),
     [

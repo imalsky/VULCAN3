@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 _PRESSURE_RTOL = 1e-12  # the same grid written by two runs, so only roundoff apart
+_DEFAULT_SPECIES = "H2O,CO,CO2,CH4,SO2,H2S"  # a network may lack some, so the default list skips what is missing
 
 
 def _load(path):
@@ -33,7 +34,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ref")
     ap.add_argument("test")
-    ap.add_argument("--species", default="H2O,CO,CO2,CH4,SO2,H2S")
+    ap.add_argument("--species", default=None, help=f"comma list, each in both outputs; default {_DEFAULT_SPECIES}")
     ap.add_argument("--floor", type=float, default=1e-12)
     ap.add_argument("--max-dex", type=float, default=float("inf"))
     args = ap.parse_args(argv)
@@ -42,9 +43,12 @@ def main(argv=None) -> int:
     if p.shape != p_t.shape or not np.allclose(p, p_t, rtol=_PRESSURE_RTOL, atol=0.0):
         raise SystemExit(f"the two outputs are on different pressure grids: {p} bar against {p_t} bar")
     worst = 0.0
+    compared = 0
     print(f"{'species':8s} {'max|dlog10|':>12s} {'at bar':>10s} {'cells':>6s}")
-    for s in args.species.split(","):
+    for s in (_DEFAULT_SPECIES if args.species is None else args.species).split(","):
         if s not in sp_r or s not in sp_t:
+            if args.species is not None:
+                raise SystemExit(f"{s}: not in both outputs, so it cannot be compared; check --species")
             print(f"{s:8s} {'not in both networks':>30s}")
             continue
         a, b = y_r[:, sp_r.index(s)], y_t[:, sp_t.index(s)]
@@ -58,7 +62,10 @@ def main(argv=None) -> int:
         d = np.where(m, np.abs(np.log10(np.where(m, a, 1.0)) - np.log10(np.where(m, b, 1.0))), 0.0)
         k = int(np.argmax(d))
         worst = max(worst, float(d[k]))
+        compared += 1
         print(f"{s:8s} {d[k]:12.3g} {p[k]:10.3g} {int(m.sum()):6d}")
+    if not compared:
+        raise SystemExit("none of the species is in both outputs, so nothing was compared")
     print(f"worst {worst:.3g} dex")
     return int(worst > args.max_dex)
 
