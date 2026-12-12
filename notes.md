@@ -1434,6 +1434,13 @@ packaged default's load) and is never refused.
 
 ## Ideas not adopted
 
+- A speculative dt/2 retry in idle queue lanes [M CPU prototype `scratch/retry_lanes/`, E at the production shape]:
+  the retry is fixed before the dt trial's verdict, so it is exact per lane, but only with a per-lane clock for the
+  photolysis, refresh and refill cadences, and under refill a job's result then needs a rule for its entry clock (a
+  maintainer's choice). Modelled on a GH200 warm batch: 8-16% fewer ticks at depth 1 (up to 18%), 5-12% less wall,
+  before the cost of dephased photolysis (its branch fired on 1.6-1.8x as many ticks on CPU); the ten longest lanes
+  lose 17-19% of their ticks. CPU prototype: 5-15% fewer ticks, bitwise to stock in 5 of 6 same-schedule runs. About
+  200-300 src lines. Most of its saving is on narrow-width tail ticks, which the two-sided block solve also cuts.
 - A positivity-preserving time step for relaxation-only condensates (backward Euler on the condensate transport), in
   place of zeroing their negatives: it bounds the condensate error where zeroing does not, but departs from VULCAN 2's
   Ros2 and needs its first-order accuracy measured; zeroing (master's rule) was chosen.
