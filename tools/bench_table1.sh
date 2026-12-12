@@ -97,7 +97,7 @@ for k in ("use_print_prog", "use_live_plot", "use_live_flux", "use_plot_end", "u
 p.write_text(t)
 PYEOF
 read -r m_real m_user m_sys < <(cd "$W" && timed "$W/run.log" "$PY" vulcan.py)
-m_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$W/run.log" | grep -oE '[0-9]+' | head -1)
+m_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$W/run.log" | grep -oE '[0-9]+' | head -1 || true)
 m_ratio=$(awk "BEGIN{printf \"%.2f\", ($m_user+$m_sys)/$m_real}")
 printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN2.0" "$m_real" "$m_user" "$m_sys" "$m_ratio" "${m_steps:-?}" | tee -a "$OUT/summary.txt"
 # A run that crashed or stopped short has no such line, and its wall time is no measurement.
@@ -115,7 +115,7 @@ read -r j_real j_user j_sys < <(cd "$J" && \
   VULCAN3_NETWORK="$JAX_REPO/src/vulcan3/$NETWORK" \
   VULCAN3_ATOM_LIST="$ATOMS" \
   timed "$J/run.log" "$PY" -m vulcan3.cli --config "$J/$P.yaml")
-j_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$J/run.log" | grep -oE '[0-9]+' | head -1)
+j_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$J/run.log" | grep -oE '[0-9]+' | head -1 || true)
 j_ratio=$(awk "BEGIN{printf \"%.2f\", ($j_user+$j_sys)/$j_real}")
 printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN-JAX" "$j_real" "$j_user" "$j_sys" "$j_ratio" "${j_steps:-?}" | tee -a "$OUT/summary.txt"
 [ -n "$j_steps" ] || { echo "ABORT: VULCAN-JAX did not run to steady state; see $J/run.log." >&2; exit 1; }
