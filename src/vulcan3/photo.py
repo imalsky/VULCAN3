@@ -539,6 +539,7 @@ def update_k_with_J(
     branch_T_re_idx: jnp.ndarray,
     branch_T_active: jnp.ndarray,
     f_diurnal: float,
+    take: jnp.ndarray | None = None,
 ) -> jnp.ndarray:
     """Write per-branch J-rates into k_arr via .at[].set().
 
@@ -563,6 +564,8 @@ def update_k_with_J(
         bool, the T-dependent branches that write.
     f_diurnal : float
         Factor every J-rate is scaled by.
+    take : jnp.ndarray, optional
+        bool scalar: whether this lane takes photolysis now. A lane that does not keeps its rows. None: it takes.
 
     Returns
     -------
@@ -578,4 +581,15 @@ def update_k_with_J(
     # by construction), so concatenate and write in one fused scatter.
     combined_idx = jnp.concatenate([branch_re_idx, branch_T_re_idx], axis=0)
     combined_J = jnp.concatenate([safe_J_br, safe_J_br_T], axis=0)
+    if take is not None:
+        combined_J = jnp.where(take, combined_J, k_arr[combined_idx])
     return k_arr.at[combined_idx].set(combined_J)
+
+
+def _aflux_change(aflux: jnp.ndarray, aflux_prev: jnp.ndarray, flux_atol: float) -> jnp.ndarray:
+    """Largest relative change of the actinic flux over the cells above `flux_atol`, 0 if none (op.py:2737)."""
+    mask = aflux > flux_atol
+    diff = jnp.abs(aflux - aflux_prev)
+    ratio = jnp.where(mask, diff / jnp.maximum(jnp.abs(aflux), UNDERFLOW_DENOM), 0.0)
+    change: jnp.ndarray = jnp.where(jnp.any(mask), jnp.max(ratio), jnp.float64(0.0))
+    return change

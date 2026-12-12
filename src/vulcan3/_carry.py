@@ -318,8 +318,9 @@ class RunnerEnv(NamedTuple):
     clip_fn: Callable[[jnp.ndarray], tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray]]
     agg_delta_fn: Callable[[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray | None, jnp.ndarray], jnp.ndarray]
     delta_ratio_fn: Callable[[jnp.ndarray, jnp.ndarray, jnp.ndarray, jnp.ndarray | None, jnp.ndarray], jnp.ndarray]
-    photo_branch: Callable[[JaxIntegState], JaxIntegState] | None
+    photo_branch: Callable[..., JaxIntegState] | None
     conden_branch: Callable[[JaxIntegState], JaxIntegState] | None
+    photo_in_place: bool  # the batched loop runs the GPU kernel's gated form (`_loop_body._photo_update`)
 
 
 # Carry leaves the body appends to one slot at a time. The convergence ring is
@@ -350,6 +351,12 @@ _PHOTO_FIELDS = (
     "dflux_u",
     "aflux_change",
 )
+
+# The photolysis fields the gated GPU kernel writes in place. The batched freeze passes them through, so a lane gone
+# non-finite on a photolysis tick keeps this tick's values, taken from its last good state; selecting them back would
+# keep both copies live (notes "Decided by the maintainer, not to be re-opened"). k_arr passes only without
+# condensation, which writes its rows on lanes the freeze holds.
+_PHOTO_IN_PLACE_FIELDS = ("tau", "aflux", "sflux", "dflux_u")
 
 # in_axes for vmapping the batched runner over AtmStatic: array leaves batch on axis 0; the toggle flags broadcast
 # (None), identical within a (nz, toggle-combo) batch and consumed only as traced values, never in a Python `if`.

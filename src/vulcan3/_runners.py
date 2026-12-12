@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 import jax
 import jax.numpy as jnp
 
+from . import _loop_branches
 from ._carry import (
     _CONV_RING_FIELDS,
     _EVO_RING_FIELDS,
     _LANE_AXIS,
+    _PHOTO_IN_PLACE_FIELDS,
     ATM_STATIC_BATCH_AXES,
     JaxIntegState,
     RunnerEnv,
@@ -51,16 +53,18 @@ def _freeze_leaf(old: jnp.ndarray, new: jnp.ndarray, keep_old: jnp.ndarray) -> j
     return old if old is new else jnp.where(keep_old, old, new)
 
 
-def _freeze_state(s: JaxIntegState, s_adv: JaxIntegState, keep_old: jnp.ndarray) -> JaxIntegState:
+def _freeze_state(
+    s: JaxIntegState, s_adv: JaxIntegState, keep_old: jnp.ndarray, passed: tuple[str, ...] = ()
+) -> JaxIntegState:
     """Keep the pre-step carry `s` where `keep_old`, the advanced carry elsewhere.
 
     Leaf by leaf, so untouched leaves are not re-selected. The ring buffers come back from `body_fn` already frozen
-    (its `hold`) and pass through.
+    (its `hold`) and pass through, as do the fields in `passed`.
     """
     out = {}
     for f in JaxIntegState._fields:
         old, new = getattr(s, f), getattr(s_adv, f)
-        if f in _CONV_RING_FIELDS + _EVO_RING_FIELDS:
+        if f in _CONV_RING_FIELDS + _EVO_RING_FIELDS + passed:
             out[f] = new
         elif f == "pv":
             out[f] = jax.tree_util.tree_map(lambda o, n: _freeze_leaf(o, n, keep_old), old, new)
@@ -86,6 +90,9 @@ def body_fn_batch(
     real_term, reason = real_terminate(statics, s)
     already_done = s.is_done
     hold = already_done | real_term
+    passed: tuple[str, ...] = ()
+    if env.photo_in_place:
+        passed = _PHOTO_IN_PLACE_FIELDS + (("k_arr",) if env.conden_branch is None else ())
 
     def tick(
         photo_take: jnp.ndarray | None,
@@ -98,10 +105,11 @@ def body_fn_batch(
             )
             nan_now = jnp.logical_not(jnp.all(jnp.isfinite(s_adv.y)))
             # Non-finite lanes freeze at the last good carry `ss` (reason
-            # 5); the bad `s_adv` is discarded.
+            # 5); the bad `s_adv` is discarded, but for the `passed` fields
+            # the GPU kernel wrote in place: this tick's, from `ss`.
             became_nan = nan_now & ~hold
             keep_old = hold | became_nan
-            frozen = _freeze_state(ss, s_adv, keep_old)
+            frozen = _freeze_state(ss, s_adv, keep_old, passed)
             reason_next = jnp.where(
                 already_done,
                 ss.termination_reason,
@@ -132,7 +140,7 @@ def body_fn_batch(
     # updates on accepted states and `live` keeps frozen lanes out. The
     # cond spans the step and its freeze, not the photolysis update alone:
     # a lane that goes non-finite falls back to its pre-step photolysis
-    # arrays, and a cond output may not overwrite an operand that is still
+    # arrays (on the XLA path), and a cond output may not overwrite an operand that is still
     # read after it, so a cond ending before the step would copy those
     # arrays on every tick without photolysis. Here they are read only
     # inside the branch that changed them; the other branch passes them
@@ -178,6 +186,7 @@ def make_runner(
         delta_ratio_fn=_make_delta_ratio_fn(statics.mtol, statics.atol, zero_bot_row, condense_zero_mask),
         photo_branch=_make_photo_branch(photo_static) if photo_static is not None else None,
         conden_branch=_make_conden_branch(conden_static) if conden_static is not None else None,
+        photo_in_place=photo_static is not None and _loop_branches._takes_gpu_column(),
     )
 
     @jax.jit

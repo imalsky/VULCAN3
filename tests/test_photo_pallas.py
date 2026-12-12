@@ -4,9 +4,11 @@ The photolysis branch is built both ways from one state. On HD 189733 b's conver
 (`tests/data/adj_state_hd189.npz`, after one XLA call so `dflux_u` and `aflux` are real) and on lane copies of it with
 every species scaled by 0.7-1.3, solo and under vmap, the two give the same depth, fluxes, photolysis rates and
 `aflux_change` to roundoff, and the same tangents: solo, vmapped over directions as `run_jvp` takes them, and vmapped
-over lanes. A small isothermal case adds T-dependent cross sections. A batched run on the kernel keeps the freeze of a
-lane gone non-finite on a photolysis tick: its whole pre-step carry, photolysis fields included. Run with
-JAX_PLATFORMS=cuda, and VULCAN3_RUN_SLOW=1 for that batched run (full tier); elsewhere the tests skip.
+over lanes. The gated form, which writes in place on the lanes that take, agrees with the XLA path's `where` and
+leaves the other lanes' fields bitwise. A small isothermal case adds T-dependent cross sections. A batched run on the
+kernel freezes a lane gone non-finite on a photolysis tick at its pre-step carry but for the photolysis fields, which
+are that tick's. Run with JAX_PLATFORMS=cuda, and VULCAN3_RUN_SLOW=1 for that batched run (full tier); elsewhere the
+tests skip.
 """
 
 from __future__ import annotations
@@ -70,6 +72,17 @@ def _branches(photo_static, monkeypatch) -> dict:
     return forms
 
 
+def _gated(forms: dict) -> dict:
+    """Return the gated forms `fn(state, take)`: the kernel's in place, the XLA path's `where` (`_photo_update`)."""
+    from vulcan3._carry import _PHOTO_FIELDS
+
+    def xla(s, take):
+        p = forms["xla"](s)
+        return s._replace(**{f: jnp.where(take, getattr(p, f), getattr(s, f)) for f in _PHOTO_FIELDS})
+
+    return {"kernel": forms["kernel"], "xla": xla}
+
+
 def _setup(cfg):
     """`(photo_static, state)`: the runner's photolysis constants and the packed pre-loop carry of `cfg`."""
     import vulcan3.legacy_io as op
@@ -120,6 +133,14 @@ def _check(photo_static, s, monkeypatch) -> None:
     lanes = _with_y(lanes, lanes.y * scale)
     batched = {k: jax.jit(jax.vmap(fn))(lanes) for k, fn in forms.items()}
     _assert_agree(batched["kernel"], batched["xla"], "vmap over lanes")
+    take = jnp.arange(N_LANES) % 2 == 0  # the lanes that do not take keep their fields, bitwise
+    gated = _gated(forms)
+    in_place = {k: jax.jit(jax.vmap(fn))(lanes, take) for k, fn in gated.items()}
+    _assert_agree(in_place["kernel"], in_place["xla"], "gated, vmap over lanes")
+    kept = np.logical_not(np.asarray(take))
+    for f in FIELDS:
+        got, old = np.asarray(getattr(in_place["kernel"], f)), np.asarray(getattr(lanes, f))
+        assert np.array_equal(got[kept], old[kept]), f"gated: a lane that does not take changed its {f}"
 
     primals = _inputs(s)
     directions = _directions(primals, jax.random.PRNGKey(1), 2)
@@ -136,7 +157,13 @@ def _check(photo_static, s, monkeypatch) -> None:
             jax.jit(jax.vmap(tangent, in_axes=(None, 0)))(s, stacked),
             jax.jit(jax.vmap(tangent))(lanes, lane_dirs),
         )
-    for i, what in enumerate(("jvp", "jvp, two directions", "jvp, vmap over lanes")):
+    for name, fn in gated.items():
+
+        def gated_tangent(state, t, take, fn=fn):
+            return jax.jvp(lambda *p: fn(_with_inputs(state, *p), take), _inputs(state), t)[1]
+
+        out[name] += (jax.jit(jax.vmap(gated_tangent))(lanes, lane_dirs, take),)
+    for i, what in enumerate(("jvp", "jvp, two directions", "jvp, vmap over lanes", "gated jvp, vmap over lanes")):
         _assert_agree(out["kernel"][i], out["xla"][i], what)
 
 
@@ -170,8 +197,14 @@ def test_kernel_matches_xla_with_t_dependent_cross_sections(monkeypatch):
 
 
 @pytest.mark.slow
-def test_kernel_lane_gone_nonfinite_keeps_its_whole_carry(monkeypatch):
-    """`test_vmap_photo_batch`'s non-finite lane, on a runner built with the kernel's photolysis column."""
+def test_kernel_lane_gone_nonfinite_keeps_this_ticks_photolysis(monkeypatch):
+    """`test_vmap_photo_batch`'s non-finite lane, on a runner built with the kernel's photolysis column.
+
+    The kernel writes a lane's photolysis fields in place, so the freeze passes them through: the lane keeps this
+    tick's, computed from its last good state, and the rest of its pre-step carry, `aflux_change` included. Keeping
+    the pre-step fields too would hold a second copy of them live on every photolysis tick (notes "Decided by the
+    maintainer, not to be re-opened").
+    """
     _require_cuda()
     from test_vmap_photo_batch import check_lane_gone_nonfinite_keeps_its_whole_carry
 
@@ -184,5 +217,5 @@ def test_kernel_lane_gone_nonfinite_keeps_its_whole_carry(monkeypatch):
         return True
 
     monkeypatch.setattr(_loop_branches, "_takes_gpu_column", takes_kernel)
-    check_lane_gone_nonfinite_keeps_its_whole_carry()
+    check_lane_gone_nonfinite_keeps_its_whole_carry(in_place=True)
     assert built, "the runner did not build its photolysis branch, so the kernel was not tested"

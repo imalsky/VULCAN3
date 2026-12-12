@@ -149,7 +149,7 @@ def test_lane_gone_nonfinite_on_a_photo_tick_keeps_its_whole_carry():
     check_lane_gone_nonfinite_keeps_its_whole_carry()
 
 
-def check_lane_gone_nonfinite_keeps_its_whole_carry():
+def check_lane_gone_nonfinite_keeps_its_whole_carry(in_place: bool = False):
     """Check that a lane whose step goes non-finite freezes at its last good carry, leaf for leaf and bitwise.
 
     This holds when that step's tick updated its photolysis arrays too. The batched freeze never re-selects the
@@ -162,11 +162,15 @@ def check_lane_gone_nonfinite_keeps_its_whole_carry():
     is non-finite, and the rejected attempt cannot shrink dt below dt_min, so
     it is force-accepted and y goes non-finite on that tick. Its actinic flux
     and optical depth start at zero, so the update it took changed them.
+
+    `in_place`: the runner's photolysis branch writes in place (the GPU kernel), so the frozen lane's photolysis
+    fields are the update it took on that tick, as its branch gives them from its last good carry. A third lane stops
+    at its step cap on that tick: held, it must not take the update, and keeps its whole carry.
     """
     import jax
     import jax.numpy as jnp
 
-    from vulcan3.state import TERM_NONFINITE
+    from vulcan3.state import TERM_NONFINITE, TERM_STEP_COUNT
 
     vulcan_cfg = _pin_cfg()
     integ = _build_integ()
@@ -181,30 +185,41 @@ def check_lane_gone_nonfinite_keeps_its_whole_carry():
         aflux=jnp.zeros_like(s0.aflux),
         tau=jnp.zeros_like(s0.tau),
     )
-    good, frozen = unstack_integ_states(
-        integ.run_batch(
-            stack_integ_states([s0, bad]),
-            stack_atm_statics([atm0, atm0]),
-        ),
-        2,
+    lanes = [s0, bad]
+    if in_place:
+        lanes.append(s0._replace(count_max_dyn=jnp.int32(-1), aflux=bad.aflux, tau=bad.tau))
+    out = unstack_integ_states(
+        integ.run_batch(stack_integ_states(lanes), stack_atm_statics([atm0] * len(lanes))), len(lanes)
     )
+    good, frozen = out[:2]
     assert int(frozen.termination_reason) == TERM_NONFINITE
     assert int(good.termination_reason) != TERM_NONFINITE
     # vacuity: the update the frozen lane took would have made these nonzero
     assert np.any(np.asarray(good.aflux) != 0.0)
     assert np.any(np.asarray(good.tau) != 0.0)
 
+    kept = [(bad, frozen)]
+    if in_place:
+        assert int(out[2].termination_reason) == TERM_STEP_COUNT
+        kept.append((lanes[2], out[2]))
+        from vulcan3._loop_branches import _make_photo_branch
+
+        # the update over the run's own lanes: XLA's J sums move at the last bit with the batch width
+        branch = _make_photo_branch(integ._photo_static)
+        stacked = jax.jit(jax.vmap(branch))(stack_integ_states(lanes), jnp.ones(len(lanes), bool))
+        bad = unstack_integ_states(stacked, len(lanes))[1]._replace(aflux_change=bad.aflux_change)
+        kept[0] = (bad, frozen)
     done_flags = ("is_done", "termination_reason")
-    leaves_in = jax.tree_util.tree_flatten_with_path(bad)[0]
-    leaves_out = jax.tree_util.tree_leaves(frozen)
-    for (path, a), b in zip(leaves_in, leaves_out, strict=False):
-        name = jax.tree_util.keystr(path)
-        if name.lstrip(".") in done_flags:
-            continue
-        a, b = np.asarray(a), np.asarray(b)
-        equal_nan = bool(np.issubdtype(a.dtype, np.floating))
-        assert a.dtype == b.dtype, name
-        assert np.array_equal(a, b, equal_nan=equal_nan), name
+    for lane_in, lane_out in kept:
+        leaves_in = jax.tree_util.tree_flatten_with_path(lane_in)[0]
+        for (path, a), b in zip(leaves_in, jax.tree_util.tree_leaves(lane_out), strict=False):
+            name = jax.tree_util.keystr(path)
+            if name.lstrip(".") in done_flags:
+                continue
+            a, b = np.asarray(a), np.asarray(b)
+            equal_nan = bool(np.issubdtype(a.dtype, np.floating))
+            assert a.dtype == b.dtype, name
+            assert np.array_equal(a, b, equal_nan=equal_nan), name
 
 
 @pytest.mark.strict_isolation

@@ -8,7 +8,6 @@ import jax
 import jax.numpy as jnp
 
 from . import _settings, atm_refresh as _atm_refresh_mod, conden as _conden_mod, photo as _photo_mod
-from .phy_const import UNDERFLOW_DENOM
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,13 +21,15 @@ def _takes_gpu_column() -> bool:
     return _settings.solver() == "ffi" and jax.default_backend() in ("gpu", "cuda")
 
 
-def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], JaxIntegState]:
+def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[..., JaxIntegState]:
     """Build the in-loop photo branch closure.
 
     Computes tau / aflux / J inside the JIT'd body and writes the
     photolysis rows of `k_arr` directly via `.at[].set()`. Photo state
     stays on device between calls. Under `ffi` on a CUDA device the depth
-    and the flux come from `photo_pallas` (notes "Efficiency program").
+    and the flux come from `photo_pallas` (notes "Efficiency program"),
+    and `photo_branch(s, take)` writes the fields in place, only on a lane
+    that takes: the batched loop's form there (`_loop_body._photo_update`).
     """
     photo_data = photo_static.photo_data
     cross_J = photo_static.cross_J
@@ -57,9 +58,18 @@ def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], 
 
         gpu_column = make_two_stream_column(photo_static)
 
-    def photo_branch(s: JaxIntegState) -> JaxIntegState:
-        if gpu_column is not None:
-            tau_new, aflux_new, sflux_new, dflux_u_new = gpu_column(s.y, s.dz, s.ymix, s.pv.p_absp_T_cross, s.dflux_u)
+    def photo_branch(s: JaxIntegState, take: jnp.ndarray | None = None) -> JaxIntegState:
+        aflux_change_new = None
+        if take is not None:
+            if gpu_column is None:
+                raise ValueError("a gated photolysis branch needs the GPU kernel (`_takes_gpu_column`)")
+            tau_new, aflux_new, sflux_new, dflux_u_new, aflux_change_new = gpu_column.gated(
+                s.y, s.dz, s.ymix, s.pv.p_absp_T_cross, s.dflux_u, s.tau, s.sflux, s.aflux, s.aflux_change, take
+            )
+        elif gpu_column is not None:
+            tau_new, aflux_new, sflux_new, dflux_u_new = gpu_column.column(
+                s.y, s.dz, s.ymix, s.pv.p_absp_T_cross, s.dflux_u
+            )
         else:
             # This lane's T-dependent cross sections from the carry (see ProfileVars).
             pd = photo_data._replace(absp_T_cross=s.pv.p_absp_T_cross)
@@ -98,6 +108,7 @@ def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], 
             branch_T_re_idx,
             branch_T_active,
             f_diurnal,
+            take,
         )
 
         if cross_Jion.shape[0] > 0:
@@ -118,14 +129,11 @@ def _make_photo_branch(photo_static: _PhotoStatic) -> Callable[[JaxIntegState], 
                 jnp.zeros((0,), dtype=jnp.int64),
                 jnp.zeros((0,), dtype=jnp.bool_),
                 f_diurnal,
+                take,
             )
 
-        # aflux_change: mirrors op.py:2737 / op_jax.py:79-88. `s.aflux` here
-        # is the old aflux, master's `prev_aflux` in the ratio.
-        mask = aflux_new > flux_atol
-        diff = jnp.abs(aflux_new - s.aflux)
-        ratio = jnp.where(mask, diff / jnp.maximum(jnp.abs(aflux_new), UNDERFLOW_DENOM), 0.0)
-        aflux_change_new = jnp.where(jnp.any(mask), jnp.max(ratio), jnp.float64(0.0))
+        if aflux_change_new is None:  # `s.aflux` is the old aflux, master's `prev_aflux` in the ratio
+            aflux_change_new = _photo_mod._aflux_change(aflux_new, s.aflux, flux_atol)
 
         return s._replace(
             k_arr=k_arr_new,

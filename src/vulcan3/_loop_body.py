@@ -80,14 +80,23 @@ def activate_fix_species(statics: _Statics, s_in: JaxIntegState) -> JaxIntegStat
 
 
 def _photo_update(
-    env: RunnerEnv, s: JaxIntegState, lane_axis: str | None, photo_take: jnp.ndarray | None
+    env: RunnerEnv,
+    s: JaxIntegState,
+    lane_axis: str | None,
+    photo_take: jnp.ndarray | None,
+    hold: jnp.ndarray | None,
 ) -> JaxIntegState:
-    """Fire the photolysis branch on its cadence: `retry_count == 0` so reject loops do not re-fire it."""
+    """Fire the photolysis branch on its cadence: `retry_count == 0` so reject loops do not re-fire it.
+
+    In place, a lane the tick holds does not take, as its fields pass the freeze (`_runners._freeze_state`).
+    """
     photo_branch = env.photo_branch
     if photo_branch is not None:
         if lane_axis is None:
             photo_due = (s.retry_count == jnp.int32(0)) & (jnp.mod(s.accept_count, s.update_photo_frq) == jnp.int32(0))
             s = jax.lax.cond(photo_due, photo_branch, lambda ss: ss, s)
+        elif photo_take is not None and hold is not None and env.photo_in_place:
+            s = photo_branch(s, photo_take & jnp.logical_not(hold))
         elif photo_take is not None:
             p = photo_branch(s)
             s = s._replace(**{f: jnp.where(photo_take, getattr(p, f), getattr(s, f)) for f in _PHOTO_FIELDS})
@@ -449,7 +458,7 @@ def body_fn(
     any (`body_fn_batch` owns that cond).
     """
     statics, gas_indx_mask = env.statics, env.gas_indx_mask
-    s = _photo_update(env, s, lane_axis, photo_take)
+    s = _photo_update(env, s, lane_axis, photo_take, hold)
     trial = _trial(env, s, atm_static_, matrix_free)
     atm_step, sol, sol_clip, atom_loss_new = trial.atm_step, trial.sol, trial.sol_clip, trial.atom_loss_new
     delta = env.agg_delta_fn(sol, trial.delta_arr, s.ymix, trial.zero_bot_dyn, trial.ymix_trial)

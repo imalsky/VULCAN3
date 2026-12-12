@@ -28,7 +28,7 @@ writes a `.vul` pickle from a `RunState` only.
 | `chem`, `make_chem_funs`, `rates_jax`, `gibbs` | network arrays and the analytical Jacobian; codegen for the chemistry RHS; the rate-coefficient build on the AD graph; NASA-9 thermo table I/O and shared constants |
 | `jax_step`, `solver_fast`, `solver` | the vmap-compatible Ros2 step; the default block-Thomas path; the reference block-Thomas pair |
 | `photo`, `photo_setup`, `op_jax` | optical depth, two-stream RT and J rates; cross-section preprocessing; the photochemistry adapter and kernel dispatch |
-| `photo_pallas` | the photolysis depth and two-stream flux as one Pallas kernel, under `ffi` on a CUDA device, with the XLA pair's tangent |
+| `photo_pallas` | the photolysis depth and two-stream flux as one Pallas kernel, under `ffi` on a CUDA device, with the XLA pair's tangent; in a batch it writes a lane's fields in place, only if the lane takes photolysis |
 | `conden`, `ini_abun` | condensation kernels and profile builder; initial-abundance setup |
 | `atm_jax`, `atm_refresh` | on-graph molecular-diffusion inputs; atmosphere-refresh kernels (mu, dz, g, Hp, diffusion-limited escape) |
 | `cli`, `legacy_io` | the driver (`cli_main`): build `RunState`, integrate, write `.vul`; the legacy I/O surface |
