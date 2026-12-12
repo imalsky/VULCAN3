@@ -1109,8 +1109,7 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   the DMS column (9.4e22 cm^-2) growing at 17% of its flux. The shipped rates with photolysis every step keep the wave
   (t 5.6e8 s, dt 9.7e3 s, S4 1.53 dex at layer 21). [I] A refresh after large steps moves the balance of the fast
   radicals, and the first-order solution of the error estimate keeps 1 - 1/gamma = 0.41 of a stiff cell's displacement
-  at any step size, so trials fail until the step nears the radical's lifetime. The shipped network is unchanged
-  (`todo.md`).
+  at any step size, so trials fail until the step nears the radical's lifetime. The shipped network is unchanged.
   Where the steps go at 1x [M, laptop CPU, C36 file, every trial traced, `scratch/k2_s3photo/`]. The certified run
   takes 69,780 steps (t 5.40e13 s). The first 10,000 (to t 7.6e11 s) hold all 7,174 rejected trials; 5,881 of them
   pass the error test and fail on a populated cell going negative, the first such cell being CO2 (2,141), N2 (1,090),
@@ -1346,7 +1345,7 @@ and the old "NH3 and CH stay" decision); the C20 report is not filed upstream; t
 tangent-stall early stop is not built; the step control and the certificate count every cell VULCAN 2 counts, at its `atol` and `mtol`, so a column whose step is set by trace species near the model top is not a reason to change either (vulcan-retrieval notes "Low-Kzz hole"); `test_vmap_photo_batch`'s ymix assertion is the scale
 ratio `max|lane - solo| / max|soloA - soloB|` (`SCALE_TOL` 1e-3 since C29: 1.6e-4 measured, a
 closure leak gives ~1); the photo-on batched deviation (13 of 87 carry leaves at the last bit)
-is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. A change at the last bit lands as roundoff even when it perturbs every row of a survey batch and flips certificates near the cap both ways (the entry-table projection: 16 lost and 18 gained of 1538 rows, GH200 [M]; ordering the batch flipped 1 of the 51 rows it perturbed). The reciprocal divides in the GPU photolysis kernel are roundoff (512 perturbed W39b jobs against the kernel without them: equal step counts, per-job max relative y median 4.7e-5, max 6.0e-4 [M]). Under `ffi` on a GPU a batched lane gone non-finite on a photolysis tick keeps that tick's `tau`, `aflux`, `sflux` and `dflux_u`, and `k_arr` too unless condensation is on, computed from its last finite state, and the rest of its pre-step carry; the XLA path keeps the pre-step ones. Writing them in place is the in-place gate's gain (GH200, W39b survey spec, 528 lanes: 1.057x per tick, peak 40.9 -> 36.4 GB [M]; "Efficiency program"). The JAX paper
+is accepted as roundoff; the AD-build `dt_max` cap stays off the cold solve. A change at the last bit lands as roundoff even when it perturbs every row of a survey batch and flips certificates near the cap both ways (the entry-table projection: 16 lost and 18 gained of 1538 rows, GH200 [M]; ordering the batch flipped 1 of the 51 rows it perturbed). The reciprocal divides in the GPU photolysis kernel are roundoff ("Efficiency program"). Under `ffi` on a GPU a batched lane gone non-finite on a photolysis tick keeps that tick's `tau`, `aflux`, `sflux` and `dflux_u`, and `k_arr` too unless condensation is on, computed from its last finite state, and the rest of its pre-step carry; the XLA path keeps the pre-step ones. Writing them in place is the in-place gate's gain ("Efficiency program"). The JAX paper
 quotes 0.6.0, the version its data came from. The CUDA solve guard stays at its ~7% solve cost
 ("Efficiency program"). Upstream's rocky seed (`use_other_ele` + `fastchem_met_scale`:
 FastChem holds O in species the network drops) is not ported: the seed is ExoGibbs over the
