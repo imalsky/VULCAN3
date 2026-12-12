@@ -121,3 +121,41 @@ def test_relaunch_sets_env_and_refuses_to_loop(monkeypatch):
     monkeypatch.setenv(cli._RELAUNCH_GUARD, "1")
     with pytest.raises(RuntimeError, match="after a relaunch"):
         cli._relaunch_for_frozen_knobs(load_config("W39b"), "W39b")
+
+
+@pytest.mark.strict_isolation
+def test_a_run_that_fails_writes_no_snapshot_of_its_settings(tmp_path, monkeypatch):
+    """The snapshots go beside the `.vul`; one written at the start would disagree with an older `.vul` of that name."""
+    from vulcan3 import cli, outer_loop
+    from vulcan3.config import dump_config, load_config
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("the run stopped")
+
+    monkeypatch.setattr(outer_loop.OuterLoop, "__call__", fail)
+    monkeypatch.chdir(tmp_path)
+    cfg_path = tmp_path / "failing.yaml"
+    dump_config(load_config("default", nz=30, use_photo=False), cfg_path)
+    with pytest.raises(RuntimeError, match="the run stopped"):
+        cli.cli_main(["--config", str(cfg_path)])
+    assert not list(tmp_path.rglob("cfg_*.txt")) + list(tmp_path.rglob("*.config.yaml"))
+
+
+def test_a_failed_dump_leaves_the_previous_vul_whole(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from vulcan3 import legacy_io
+
+    def torn(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(legacy_io, "_synthesize_save_dicts", lambda *_: ({}, {}, {}))
+    monkeypatch.setattr(legacy_io.pickle, "dump", torn)
+    out = legacy_io.Output.__new__(legacy_io.Output)
+    out._cfg = SimpleNamespace(output_dir="output/", out_name="run.vul")
+    vul = tmp_path / "output" / "run.vul"
+    vul.parent.mkdir()
+    vul.write_bytes(b"previous run")
+    with pytest.raises(OSError, match="disk full"):
+        out.save_out(None, str(tmp_path))
+    assert vul.read_bytes() == b"previous run"

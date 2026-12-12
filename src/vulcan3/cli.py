@@ -133,13 +133,6 @@ def cli_main(argv: list[str] | None = None) -> None:
 
     dname = str(Path.cwd())
     output = legacy_io.Output(cfg=cfg)
-    output.save_cfg(dname)
-
-    # Save the fully-resolved config as YAML so the run is reproducible.
-    resolved_path = Path(cfg.output_dir).absolute() / f"{cfg.out_name}.config.yaml"
-    resolved_path.parent.mkdir(parents=True, exist_ok=True)
-    dump_config(cfg, resolved_path)
-    print(f"Resolved config written to {resolved_path}")
 
     solver = op_jax.Ros2JAX()
     integ = outer_loop.OuterLoop(solver, output, cfg=cfg)
@@ -166,6 +159,13 @@ def cli_main(argv: list[str] | None = None) -> None:
     end_case = int(runstate.params.end_case)
     converged = end_case == TERM_CONVERGED
     print(f"{'VULCAN3 done. ' if converged else ''}Saving output to {cfg.output_dir}{cfg.out_name}")
+    # The settings snapshots go beside the .vul, so a run that ends early leaves no snapshot that disagrees with an
+    # older .vul of the same name.
+    output.save_cfg(dname)
+    resolved_path = Path(cfg.output_dir).absolute() / f"{cfg.out_name}.config.yaml"
+    resolved_path.parent.mkdir(parents=True, exist_ok=True)
+    dump_config(cfg, resolved_path)
+    print(f"Resolved config written to {resolved_path}")
     output.save_out(runstate, dname)
     if cfg.use_plot_end:
         output.plot_end(runstate)

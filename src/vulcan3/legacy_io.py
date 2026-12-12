@@ -339,12 +339,15 @@ class Output:
         target_dir.mkdir(parents=True, exist_ok=True)
         output_file = target_dir / out_name
 
-        with output_file.open("wb") as outfile:
+        # Written beside and renamed, so a kill during the dump leaves the previous .vul whole.
+        partial = output_file.with_name(output_file.name + ".partial")
+        with partial.open("wb") as outfile:
             pickle.dump(
                 {"variable": var_save, "atm": atm_save, "parameter": para_save},
                 outfile,
                 protocol=4,
             )
+        partial.replace(output_file)
 
     # Post-run plotters (master's Output.plot_end / plot_evo, restyled): PNGs
     # in `plot_dir`. matplotlib is the optional `plot` extra, imported here so

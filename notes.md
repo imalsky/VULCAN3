@@ -1193,6 +1193,9 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
 - Frozen knobs (`docs/settings.md`): on a cfg that differs (`state._frozen_mismatch`; a byte-identical
   file copy matches) `with_pre_loop_setup` raises; the CLI's re-exec guard is `$VULCAN3_CLI_RELAUNCHED`.
   A variable that replaces what a loaded config file names logs a WARNING (a log line: consumers' pytest errors on warnings).
+- The CLI writes the cfg snapshot and the resolved YAML just before the `.vul`, and the `.vul` goes through a
+  `.partial` file renamed over the old one, so a run that ends early or dies in the dump leaves the earlier output whole
+  and matched.
 - A config file is complete: it states all 144 keys of `default.yaml`, and `load_config` refuses a file that omits one
   (only the three `config._DERIVED` keys may be left out). `default.yaml` is the HD 189733 b case, the template and
   the key list; `HD189.yaml` states the same values.
