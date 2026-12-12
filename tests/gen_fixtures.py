@@ -97,10 +97,10 @@ def _versions() -> dict:
 
 
 def _config_identity() -> dict:
-    """Hash the shipped configs the generators read.
+    """Hash the shipped configs the generators read, to record in the manifest.
 
-    A fixture built from a different config is a different oracle, and the
-    failure mode is a confusing numerical mismatch rather than a clear error.
+    This is provenance only: nothing compares the hashes with the current configs, so a fixture built from another
+    config still verifies and shows up as a numerical mismatch in a test. Rebuild with `--force` after a config edit.
     """
     cfg_dir = ROOT / "src" / "vulcan3" / "configs"
     out = {}
@@ -163,7 +163,11 @@ def built_on(name: str) -> str | None:
 
 
 def verify() -> int:
-    """Check every fixture against its record in the manifest. Returns an exit code."""
+    """Check every fixture is present, recorded with a provenance, and byte-equal to its recorded SHA-256.
+
+    It does not compare the recorded config hashes or commit with this checkout, so it cannot say a fixture is stale.
+    Returns an exit code.
+    """
     if not MANIFEST.is_file():
         print(f"gen_fixtures: no manifest at {MANIFEST}; run --all --force first", file=sys.stderr)
         return 1

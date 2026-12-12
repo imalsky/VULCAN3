@@ -39,7 +39,8 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 - Fixtures: the tracked `FIXTURES.json` is the arm64 manifest of a laptop rebuild at the C30 code (each record
   names its commit). daw's `tests/data` is an x86-64 rebuild; `--all` and `--verify` use the
   gitignored `FIXTURES.x86_64.json` there. A manifest record names the run that made that file, so `--all` over
-  present files changes no record and checks each.
+  present files changes no record and checks each. `--verify` and `--all` never compare a record's config hashes
+  with the current configs (provenance only); the recorded hashes of every fixture differ from HEAD's (todo.md).
 
 ## Cleanup proofs
 
@@ -1197,7 +1198,7 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   back into cfg. `integ(rs)` refuses a RunState with `params.count > 0`: a
   RunState does not carry the certificate ring, the element budget or the hybrid phase.
 - Frozen knobs (`docs/settings.md`): on a cfg that differs (`state._frozen_mismatch`; a byte-identical
-  file copy matches) `with_pre_loop_setup` raises; the CLI's re-exec guard is `$VULCAN3_CLI_RELAUNCHED`.
+  file copy matches, a network copy only with the same `NASA9/` files, since the EQ seed reads the import-time folder) `with_pre_loop_setup` raises; the CLI's re-exec guard is `$VULCAN3_CLI_RELAUNCHED`.
   A variable that replaces what a loaded config file names logs a WARNING (a log line: consumers' pytest errors on warnings).
 - The CLI writes the cfg snapshot and the resolved YAML just before the `.vul`, and the `.vul` goes through a
   `.partial` file renamed over the old one, so a run that ends early or dies in the dump leaves the earlier output whole
