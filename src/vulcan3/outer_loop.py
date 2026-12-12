@@ -741,7 +741,7 @@ class OuterLoop:
         if compact is None:
             compact = self._cfg.queue_compact
         rungs = _queue_compact_rungs(compact, n_lanes)
-        key = (init_fn, out_fn, int(n_lanes), int(chunk), rungs)
+        key = (init_fn, out_fn, int(n_lanes), chunk, rungs)  # raw chunk: runner_queue refuses a non-integer
         fn = self._vrunner_queue.get(key)
         if fn is None:
             if rungs:
@@ -757,7 +757,7 @@ class OuterLoop:
                 functools.partial(
                     self._runner_queue,
                     n_lanes=int(n_lanes),
-                    chunk=int(chunk),
+                    chunk=chunk,
                     init_fn=init_fn,
                     out_fn=out_and_stop,
                     compact=rungs,

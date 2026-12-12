@@ -218,6 +218,22 @@ def _queue_without_an_array_leaf(_tmp_path, _monkeypatch):
     integ.run_queue(lambda job: job, (), 1, lambda final: final)
 
 
+def _queue_chunk_not_an_integer(_tmp_path, _monkeypatch):
+    import functools
+
+    import numpy as np
+
+    from vulcan3._runner_queue import runner_queue
+    from vulcan3.config import load_config
+    from vulcan3.outer_loop import OuterLoop
+
+    integ = OuterLoop.__new__(OuterLoop)  # the chunk check runs before the runner reads its closure
+    integ._cfg = load_config("default")
+    integ._runner_queue = functools.partial(runner_queue, None, None)
+    integ._vrunner_queue = {}
+    integ.run_queue(lambda job: job, (np.zeros(2),), 2, lambda final: final, chunk=2.7)
+
+
 def _queue_chunk_below_one(_tmp_path, _monkeypatch):
     import numpy as np
 
@@ -284,6 +300,7 @@ def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
         (_validate(remove_list=["781"]), ValueError, r"remove_list entries \['781'\] must be integer"),
         (_validate(remove_list=[781.5]), ValueError, r"remove_list entries \[781\.5\] must be integer"),
         (_queue_chunk_below_one, ValueError, r"chunk must be an integer >= 1; got 0"),
+        (_queue_chunk_not_an_integer, ValueError, r"chunk must be an integer >= 1; got 2\.7"),
         (_adjoint_n_solves_below_one, ValueError, r"n_solves=0 must be an integer >= 1"),
         (_boundary_flux_row("H 1e10\n", 2), ValueError, r"line 1 \('H 1e10'\) needs a species and 2 finite"),
         (_boundary_flux_row("H\n", 1), ValueError, r"line 1 \('H'\) needs a species and 1 finite"),
