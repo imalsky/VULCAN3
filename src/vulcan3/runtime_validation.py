@@ -6,6 +6,7 @@ import importlib.util
 import logging
 import math
 import numbers
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,7 +35,20 @@ __all__ = [
 
 
 # Knobs read as lists or mappings throughout setup and the runner: `null` in a config is not "empty".
-_LIST_KNOBS = ("condense_sp", "non_gas_sp", "fix_species", "T_cross_sp", "scat_sp", "use_fix_sp_bot", "remove_list")
+_LIST_KNOBS = (
+    "condense_sp",
+    "non_gas_sp",
+    "fix_species",
+    "T_cross_sp",
+    "scat_sp",
+    "use_fix_sp_bot",
+    "remove_list",
+    "const_mix",
+    "atom_list",
+    "loss_ex",
+)
+# Knobs read as `{species: value}`: a list would reach `dict(...)` or a string index in setup.
+_MAPPING_KNOBS = ("use_fix_sp_bot", "const_mix")
 # Knobs whose entries (or mapping keys) are species names; `_validate_list_shapes` refuses anything else.
 _NAME_KNOBS = (
     "condense_sp",
@@ -44,6 +58,8 @@ _NAME_KNOBS = (
     "scat_sp",
     "use_fix_sp_bot",
     "const_mix",
+    "atom_list",
+    "loss_ex",
     "conver_ignore",
     "diff_esc",
     "plot_spec",
@@ -104,6 +120,10 @@ def _validate_list_shapes(cfg: Config) -> list[str]:
                 errors.append(f"{key} is None: set an empty list or mapping.")
         elif isinstance(value, str):
             errors.append(f"{key}={value!r} is a bare string, read letter by letter: write a list, [{value}].")
+        elif key in _MAPPING_KNOBS and not isinstance(value, Mapping):
+            errors.append(
+                f"{key}={value!r} must be a mapping of species to value, such as {{H2: 0.9}}; write {{}} for none."
+            )
         elif key == "remove_list":
             bad = [
                 i for i in value if isinstance(i, bool) or not (isinstance(i, numbers.Real) and float(i).is_integer())

@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .config import DT_MAX_S
+
 if TYPE_CHECKING:
     from .config import Config
 
@@ -67,7 +69,7 @@ def _as_float(raw: Any) -> float:
 
 
 def _validate_run_knobs(cfg: Config) -> list[str]:
-    """Errors for nz, the steady-state look-back, the orbit and the analytic Kzz knobs."""
+    """Errors for nz, the steady-state look-back, dt_max, the orbit and the analytic Kzz knobs."""
     errors: list[str] = []
     nz = cfg.nz
     if isinstance(nz, bool) or not isinstance(nz, numbers.Integral):
@@ -84,6 +86,13 @@ def _validate_run_knobs(cfg: Config) -> list[str]:
         errors.append(
             f"st_factor={cfg.st_factor!r} must be a fraction in (0, 1): the steady-state test compares the state with "
             "the one at that fraction of the run time."
+        )
+    # Beyond DT_MAX_S the Ros2 stage correction is as singular as the system (notes "Stage repair and element budget").
+    dt_max = _as_float(cfg.dt_max)
+    if dt_max > DT_MAX_S:
+        errors.append(
+            f"dt_max={cfg.dt_max!r} s exceeds config.DT_MAX_S={DT_MAX_S:g} s, the largest step the Ros2 stage repair "
+            "resolves; lower it or drop the key so it is derived."
         )
     # The stellar flux scales as (r_star / orbit_radius)^2 and the two-stream step divides by edd.
     if bool(cfg.use_photo):
