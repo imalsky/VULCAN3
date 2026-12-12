@@ -207,7 +207,8 @@ def test_photo_recompute_is_the_runner_photolysis_under_a_cloud():
     """`make_photo_recompute_k` rebuilds the runner's photolysis rows bit for bit on a column with condensates.
 
     The runner's mixing ratio sums the gas species only. The single-scattering albedo is a ratio within a layer, so a
-    total-species denominator changed J at roundoff only, but the docstring promises the runner's arithmetic.
+    total-species denominator changed J at roundoff only, but the docstring promises the runner's arithmetic. The
+    check feeds the branch the clip's mixing ratio of a synthetic cloud, not the ymix a converged run carries.
     """
     from _helpers import run_child
 
