@@ -14,8 +14,7 @@
 
 set -euo pipefail
 
-PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-JAX_REPO="$PROJECT/VULCAN-JAX"
+JAX_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${VULCAN_MASTER_DIR:?set VULCAN_MASTER_DIR to a clean pinned VULCAN 2 clone (revisions in tests/science_sources.yaml)}"
 MASTER="$VULCAN_MASTER_DIR"
 PY="${BENCH_PYTHON:-python}"
@@ -101,6 +100,8 @@ read -r m_real m_user m_sys < <(cd "$W" && timed "$W/run.log" "$PY" vulcan.py)
 m_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$W/run.log" | grep -oE '[0-9]+' | head -1)
 m_ratio=$(awk "BEGIN{printf \"%.2f\", ($m_user+$m_sys)/$m_real}")
 printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN2.0" "$m_real" "$m_user" "$m_sys" "$m_ratio" "${m_steps:-?}" | tee -a "$OUT/summary.txt"
+# A run that crashed or stopped short has no such line, and its wall time is no measurement.
+[ -n "$m_steps" ] || { echo "ABORT: VULCAN 2.0 did not run to steady state; see $W/run.log." >&2; exit 1; }
 
 # VULCAN-JAX 3.0, fresh subprocess + empty XLA cache (Table 1's protocol)
 J="$OUT/jax_$P"; mkdir -p "$J"
@@ -117,6 +118,7 @@ read -r j_real j_user j_sys < <(cd "$J" && \
 j_steps=$(grep -oE 'successfully run to steady-state with [0-9]+ steps' "$J/run.log" | grep -oE '[0-9]+' | head -1)
 j_ratio=$(awk "BEGIN{printf \"%.2f\", ($j_user+$j_sys)/$j_real}")
 printf '%-8s %-12s %8s %8s %8s %9s %7s\n' "$P" "VULCAN-JAX" "$j_real" "$j_user" "$j_sys" "$j_ratio" "${j_steps:-?}" | tee -a "$OUT/summary.txt"
+[ -n "$j_steps" ] || { echo "ABORT: VULCAN-JAX did not run to steady state; see $J/run.log." >&2; exit 1; }
 
 # The guard: only report a speedup if master actually got its core
 if awk "BEGIN{exit !($m_ratio < $CPU_WALL_MIN)}"; then
