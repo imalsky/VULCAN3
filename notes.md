@@ -319,11 +319,14 @@ Refused or not ported (no physics change)
   `save_evo_frq` below 1, and a `vulcan_ini` file whose layer count is not `nz` (a broadcast error upstream). A
   missing `vul_ini` file is refused at validation when `atm_type` or `ini_mix` reads it (`vulcan_ini`, `table`).
   Stellar-flux bins that do not overlap the `sflux_file` range at all are refused (upstream raises an `IndexError`
-  or runs on a wrapped index, `build_atm.py:641-649`); a partial overlap still warns and zero-fills.
+  or runs on a wrapped index, `build_atm.py:641-649`); a partial overlap still warns and zero-fills
+  (the energy log counts only the overlap).
   Settings a run would misread without a word are refused too, with the key and value: `st_factor` outside (0, 1)
   (at 1 or more the look-back slot is the one before the newest, so any run reads as converged; upstream does the
-  same, `op.py:1031`), a list knob given as a bare string (read letter by letter) or holding a YAML boolean (an
-  unquoted `NO`), a non-integer `remove_list` id (the photolysis row map and the rate table compared it differently),
+  same, `op.py:1031`), a list knob (including `atom_list`, `loss_ex` and `const_mix`) given as a bare string (read letter by
+  letter), null or holding a YAML boolean (an unquoted `NO`), `use_fix_sp_bot` or `const_mix` that is not a mapping, a
+  `dt_max` above `DT_MAX_S` (also refused in `OuterLoop`), a non-integer `remove_list` id (the photolysis row map and
+  the rate table compared it differently),
   a negative `const_Kzz` or `K_max`, `K_p_lev` <= 0, an `atom_list` without H, a non-integer `nz`, `count_max: .inf`,
   `orbit_radius`, `r_star` or `edd` <= 0 under photolysis, a counter given as a string or a boolean, a null or
   non-numeric bound, `adapt_rtol_dec_period` or `adapt_rtol_inc_period` below 1 under `use_adapt_rtol`, a
@@ -438,7 +441,7 @@ A. Upstream errors corrected in the port
 | C3 | H2O saturation = 0 at exactly 273 K | `build_atm.py:809` | `atm_setup.sat_p_jax` `where(T_C < 0, ice, liquid)`; silent | one grid point | no |
 | C4 | eps Eri spectrum low by R*^4 (3.4265x) | `atm/make_spectra_in_nm.py:25` | rebuilt file, `KNOWN_SFLUX_RESCALES`; declared | 3.43x on the eps Eri drive (JWST tool's WASP-107 b) | no |
 | C5 | duplicated `CH2_1` NASA-9 rows | `fastchem_vulcan/input/nasa9_logK_SNCHOTi.dat:19,421` | retired with the FastChem tree | 0 (rows identical) | 8970337 |
-| C6 | H2S saturation constant 0.001333, 10x low | `build_atm.py:857` | `atm_setup._CMHG_TO_BAR` 0.01333; declared | 10x on H2S p_sat; 0 shipped | no |
+| C6 | H2S saturation constant 0.001333, 10x low | `build_atm.py:857` | `_saturation._CMHG_TO_BAR` 0.01333; declared | 10x on H2S p_sat; 0 shipped | no |
 | C7 | `NH3_l_s` mass is NH2's 16.023 | `thermo/all_compose.txt:167` | 17.031; declared | mean mass, moldiff only | no |
 | C12 | FastChem P/S row order vs hard-coded C++ slots (S molecules used P's polynomial) | `mass_action_constant.cpp:388-389` + `.dat` rows | rows reordered, `test_abundance_presets_keep_fastchem_slot_order`; declared | atomic S 2.6-3.1 dex, molecules <= 0.004 dex (initial state only) | no (8970337 inert) |
 | C13 | Earth example: `Ar` in `atom_list`, no Ar species | `cfg_examples/vulcan_cfg_Earth.py:6,39` | `runtime_validation` refuses carrier-less elements and non-network `const_mix` keys; silent | 0 shipped | 436cf3c6 |

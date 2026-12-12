@@ -506,7 +506,7 @@ intentional_divergences:
     reason: >-
       Upstream build_atm.py:857 converts the cmHg H2S saturation fit with
       0.001333, the mmHg factor (10x low); VULCAN-JAX uses 0.01333.
-    recorded_in: src/vulcan3/atm_setup.py::_CMHG_TO_BAR
+    recorded_in: src/vulcan3/_saturation.py::_CMHG_TO_BAR
 
   controller_defaults:
     reason: >-
