@@ -57,3 +57,9 @@ def test_a_default_list_with_no_species_in_both_outputs_is_refused(tmp_path):
 def test_what_cannot_be_compared_is_refused(tmp_path, test, match):
     with pytest.raises(SystemExit, match=match):
         _compare(tmp_path, **test)
+
+
+def test_a_species_that_collapses_in_the_test_run_fails(tmp_path, capsys):
+    # Only the top cell stays above --floor, so its 0 dex alone would pass.
+    assert _compare(tmp_path, ymix=np.array([[1e-3], [1e-20], [1e-20]])) == 1
+    assert "H2O" in capsys.readouterr().out.splitlines()[-1]

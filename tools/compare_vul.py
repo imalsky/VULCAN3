@@ -7,7 +7,8 @@ against.
 
     python tools/compare_vul.py REF.vul TEST.vul [--species H2O,CO,CO2,CH4,SO2,H2S] [--floor 1e-12]
 
-Both files must share the pressure grid. Exit 1 when any species exceeds --max-dex.
+Both files must share the pressure grid. Exit 1 when any species exceeds --max-dex, or collapses in TEST: most of
+the cells above --floor in REF are at or below it in TEST, which the masked dex alone would pass.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ def _load(path):
 
 
 def main(argv=None) -> int:
-    """Run the comparison; return 1 when a species exceeds --max-dex."""
+    """Run the comparison; return 1 when a species exceeds --max-dex or collapses in TEST."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ref")
     ap.add_argument("test")
@@ -44,6 +45,7 @@ def main(argv=None) -> int:
         raise SystemExit(f"the two outputs are on different pressure grids: {p} bar against {p_t} bar")
     worst = 0.0
     compared = 0
+    collapsed = []
     print(f"{'species':8s} {'max|dlog10|':>12s} {'at bar':>10s} {'cells':>6s}")
     for s in (_DEFAULT_SPECIES if args.species is None else args.species).split(","):
         if s not in sp_r or s not in sp_t:
@@ -60,6 +62,9 @@ def main(argv=None) -> int:
         if not m.any():
             raise SystemExit(f"{s}: no cell above --floor {args.floor} in both outputs, so nothing to compare")
         d = np.where(m, np.abs(np.log10(np.where(m, a, 1.0)) - np.log10(np.where(m, b, 1.0))), 0.0)
+        n_ref, n_lost = int((a > args.floor).sum()), int(((a > args.floor) & (b <= args.floor)).sum())
+        if 2 * n_lost > n_ref:
+            collapsed.append(f"{s}: collapsed in TEST, {n_lost} of the {n_ref} cells above --floor in REF are not")
         k = int(np.argmax(d))
         worst = max(worst, float(d[k]))
         compared += 1
@@ -67,7 +72,9 @@ def main(argv=None) -> int:
     if not compared:
         raise SystemExit("none of the species is in both outputs, so nothing was compared")
     print(f"worst {worst:.3g} dex")
-    return int(worst > args.max_dex)
+    for line in collapsed:
+        print(line)
+    return int(worst > args.max_dex or bool(collapsed))
 
 
 if __name__ == "__main__":

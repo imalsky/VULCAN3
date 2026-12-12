@@ -1393,6 +1393,12 @@ Fixed numbers: the loose-branch slope threshold (`slope_min_*`) and the photolys
 range warns only. A `$VULCAN3_*` value that replaces what a loaded config file names logs a warning (not at the
 packaged default's load) and is never refused.
 
+- The maintainer decided: `tools/compare_vul.py` exits 1 and names the species when most of its cells above
+  `--floor` in REF are at or below it in TEST, because the masked dex alone passed a species that fell from 1e-4 to
+  1e-20 with 0 dex over the one cell left (`tests/test_compare_vul.py`). Any single crossing is not refused, so a
+  species near the floor does not fail a healthy pair. The VULCAN 2 / vulcan3 pairs for HD189, HD209 and W39b print
+  the same table and exit 0 before and after; none has a cell that crosses the floor in either direction [M].
+
 ## Known and deliberately untracked
 
 - `photo_setup._load_thresholds` reads `thresholds.txt` twice, with a different `skip_header` for the labels and the
