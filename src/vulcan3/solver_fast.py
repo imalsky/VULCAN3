@@ -33,6 +33,8 @@ __all__ = ["BACKEND", "CUDA_MAX_NI", "Factors", "build", "factor", "solve"]
 BACKEND = _settings.solver()
 if BACKEND == "reference":
     raise ValueError("VULCAN3_SOLVER='reference' does not use this module: jax_step takes the plain solver.py pair")
+# 2: the ffi kernels' two-sided pair, which meets in the middle layer (the setting refuses it off ffi)
+BT_SIDES = _settings.bt_sides()
 
 
 class Factors(NamedTuple):
@@ -260,12 +262,12 @@ def _register() -> None:
             "vulcan3.solver_fast --cuda`, or delete it to run the CPU kernel only."
         )
     lib = ctypes.CDLL(str(build()))
-    jax.ffi.register_ffi_target("vulcan_bt_factor", jax.ffi.pycapsule(lib.VulcanBtFactor), platform="cpu")
-    jax.ffi.register_ffi_target("vulcan_bt_solve", jax.ffi.pycapsule(lib.VulcanBtSolve), platform="cpu")
-    if _CUDA_LIB.exists():
-        gpu = ctypes.CDLL(str(_CUDA_LIB))
-        jax.ffi.register_ffi_target("vulcan_bt_factor", jax.ffi.pycapsule(gpu.VulcanBtFactorCuda), platform="CUDA")
-        jax.ffi.register_ffi_target("vulcan_bt_solve", jax.ffi.pycapsule(gpu.VulcanBtSolveCuda), platform="CUDA")
+    gpu = ctypes.CDLL(str(_CUDA_LIB)) if _CUDA_LIB.exists() else None
+    for name in ("Factor", "Solve", "Factor2", "Solve2"):  # the one- and two-sided pairs
+        target = f"vulcan_bt_{name.lower()}"
+        jax.ffi.register_ffi_target(target, jax.ffi.pycapsule(getattr(lib, f"VulcanBt{name}")), platform="cpu")
+        if gpu is not None:
+            jax.ffi.register_ffi_target(target, jax.ffi.pycapsule(getattr(gpu, f"VulcanBt{name}Cuda")), platform="CUDA")
     _REGISTERED = True
 
 
@@ -286,7 +288,10 @@ def _ffi_factor(diag: jnp.ndarray, sup_d: jnp.ndarray, sub_d: jnp.ndarray) -> Se
         jax.ShapeDtypeStruct(diag.shape, diag.dtype),
         jax.ShapeDtypeStruct(diag.shape[:-1], jnp.int32),
     )
-    return jax.ffi.ffi_call("vulcan_bt_factor", out, vmap_method="broadcast_all")(diag, sup_d, sub_d)
+    if BT_SIDES == 1:
+        return jax.ffi.ffi_call("vulcan_bt_factor", out, vmap_method="broadcast_all")(diag, sup_d, sub_d)
+    term = jax.ShapeDtypeStruct(diag.shape[:-3] + diag.shape[-2:], diag.dtype)  # the kernel's scratch, dropped
+    return jax.ffi.ffi_call("vulcan_bt_factor2", (*out, term), vmap_method="broadcast_all")(diag, sup_d, sub_d)[:2]
 
 
 def _ffi_solve(
@@ -297,11 +302,14 @@ def _ffi_solve(
     # a size-1 axis instead of one copy per direction, and the handler
     # broadcasts their leading dimensions against the rhs's.
     _register()
-    return jax.ffi.ffi_call(
-        "vulcan_bt_solve",
-        jax.ShapeDtypeStruct(rhs.shape, rhs.dtype),
-        vmap_method="expand_dims",
-    )(lu, perm, sup_d, sub_d, rhs)
+    out = jax.ShapeDtypeStruct(rhs.shape, rhs.dtype)
+    if BT_SIDES == 1:
+        return jax.ffi.ffi_call("vulcan_bt_solve", out, vmap_method="expand_dims")(lu, perm, sup_d, sub_d, rhs)
+    work = jax.ShapeDtypeStruct((*rhs.shape[:-2], 2, rhs.shape[-1]), rhs.dtype)  # the kernel's scratch, dropped
+    x: jnp.ndarray = jax.ffi.ffi_call("vulcan_bt_solve2", (out, work), vmap_method="expand_dims")(
+        lu, perm, sup_d, sub_d, rhs
+    )[0]
+    return x
 
 
 if __name__ == "__main__":

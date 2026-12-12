@@ -20,6 +20,7 @@ naming both values; the run uses the variable's.
 | `VULCAN3_SOLVER` | `fast`, `ffi`, `reference` | `fast` | block solve, read when `jax_step` first loads. `ffi` is the kernel, `reference` the plain pair |
 | `VULCAN3_CHEM_RHS` | `codegen`, `grouped` | `codegen` | chemistry RHS |
 | `VULCAN3_BT_BUFFERS` | `1`, `2` | per call | the CUDA solve's one- or two-buffer choice, read once by the kernel library |
+| `VULCAN3_BT_SIDES` | `1`, `2` | `1` | the `ffi` kernels' sweep, read when `solver_fast` first loads: `2` factors and solves from both ends to the middle layer, two chains of nz/2 in place of one of nz. Refused under `fast` and `reference` |
 
 Build tools read `CXX`, `NVCC` and `NVCC_ARCH` in `solver_fast.build`. The CLI uses `JAX_COMPILATION_CACHE_DIR`, by default
 `~/.cache/vulcan3`. A variable with the old `VULCAN_JAX_` prefix raises at import.

@@ -26,7 +26,7 @@ writes a `.vul` pickle from a `RunState` only.
 | `_paths`, `paths` | package-root discovery and data-path resolution; the public `resolve_data_path` |
 | `network`, `chem_funs`, `composition` | network parser; the network parsed once at import with its tables; per-species composition and mass tables |
 | `chem`, `make_chem_funs`, `rates_jax`, `gibbs` | network arrays and the analytical Jacobian; codegen for the chemistry RHS; the rate-coefficient build on the AD graph; NASA-9 thermo table I/O and shared constants |
-| `jax_step`, `solver_fast`, `solver` | the vmap-compatible Ros2 step; the default block-Thomas path; the reference block-Thomas pair |
+| `jax_step`, `solver_fast`, `solver` | the vmap-compatible Ros2 step; the default block-Thomas path, and the `ffi` kernels with their opt-in two-sided sweep (`VULCAN3_BT_SIDES=2`); the reference block-Thomas pair |
 | `photo`, `photo_setup`, `op_jax` | optical depth, two-stream RT and J rates; cross-section preprocessing; the photochemistry adapter and kernel dispatch |
 | `photo_pallas` | the photolysis depth and two-stream flux as one Pallas kernel, under `ffi` on a CUDA device, with the XLA pair's tangent; in a batch it writes a lane's fields in place, only if the lane takes photolysis |
 | `conden`, `ini_abun` | condensation kernels and profile builder; initial-abundance setup |
@@ -57,7 +57,7 @@ Each row is deliberate.
 | Modern file formats | `.vul` pickle with master's three keys | Master's plotting code loads it |
 | No code from strings | `emit_chem_rhs_source` and its `exec` | See "Generated RHS" |
 | Import does no work | x64 and the frozen network and tables | notes "Approaches tried": a pre-import launcher, an in-process hot-swap and conftest reordering all failed. vulcan-forward owns the order |
-| No hidden environment variables | `VULCAN3_NETWORK`, `_ATOM_LIST`, `_COM_FILE`, `_SOLVER`, `_CHEM_RHS`, `_BT_BUFFERS` | A contract with vulcan-forward, vulcan-retrieval and jwst-transit-authority; documented in `settings.md` |
+| No hidden environment variables | `VULCAN3_NETWORK`, `_ATOM_LIST`, `_COM_FILE`, `_SOLVER`, `_CHEM_RHS`, `_BT_BUFFERS`, `_BT_SIDES` | A contract with vulcan-forward, vulcan-retrieval and jwst-transit-authority; documented in `settings.md` |
 | No history in comments | `op.py:NNN`, `exoclime@80f75b9` | Provenance citations to the pinned clone are required by the parity rules |
 | No duplicated logic | Scans and kernels listed in notes "Approaches tried", Bit-moving refactors | Folding them moved bits; each has an agreement test |
 | Fix a finding in the code | Items in notes "Parity ledger" and "Decided by the maintainer, not to be re-opened" | Settled parity decisions |

@@ -33,6 +33,7 @@ __all__ = ["IMPORT_ATOM_LIST", "AtmStatic", "DiffGrav", "compute_diff_grav", "ja
 
 _SOLVER = _settings.solver()  # import-frozen
 if _SOLVER == "reference":
+    _settings.bt_sides()  # refuses VULCAN3_BT_SIDES=2, an ffi option, before any run
     from .solver import (
         factor_block_thomas_diag_offdiag,
         solve_block_thomas_diag_offdiag,

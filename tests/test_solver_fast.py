@@ -39,6 +39,7 @@ from _helpers import load_adj_state
 from _oracles import banded_solve, block_thomas_diag_offdiag
 
 import vulcan3.solver_fast as fast_mod
+from vulcan3 import _settings
 
 ROOT = Path(__file__).resolve().parent.parent
 DTS = (1e2, 3.8e4, 1e6, 1e11)
@@ -58,6 +59,7 @@ GJ_MAX_NI = 96
 # (nz, ni, kind) of `_kernel_case` compared with the CPU kernel.
 KERNEL_CASES = [
     (1, 5, "random"),
+    (2, 7, "random"),
     (3, 16, "random"),
     (4, 33, "random"),
     (6, 64, "random"),
@@ -67,12 +69,14 @@ KERNEL_CASES = [
 ]
 
 
-@pytest.fixture(params=["fast", "ffi"])
+@pytest.fixture(params=["fast", "ffi", "ffi2"])
 def fast(request, monkeypatch):
     # `ffi` is the production GH200 solver: on a CUDA device it runs
     # libblock_thomas_cuda.so when that has been built (`--cuda`). Elsewhere it
     # would check only the C++ CPU twin, which no run uses, so its cases skip.
-    if request.param == "ffi":
+    # `ffi2` is `ffi` with its two-sided pair (VULCAN3_BT_SIDES=2); jit caches
+    # traces by function, so its traces are cleared on the way in and out.
+    if request.param.startswith("ffi"):
         if not fast_mod._on_cuda():
             pytest.skip(
                 f"ffi is the GH200 CUDA solver and JAX's default backend here is "
@@ -82,8 +86,13 @@ def fast(request, monkeypatch):
         if shutil.which(os.environ.get("CXX", "c++")) is None:
             pytest.skip("no C++ compiler on PATH to build the ffi kernel")
         fast_mod.build()  # a compile error is a failure, not a missing prerequisite
-    monkeypatch.setattr(fast_mod, "BACKEND", request.param)
-    return fast_mod
+    if request.param == "ffi2":
+        monkeypatch.setattr(fast_mod, "BT_SIDES", 2)
+        jax.clear_caches()
+    monkeypatch.setattr(fast_mod, "BACKEND", "ffi" if request.param == "ffi2" else request.param)
+    yield fast_mod
+    if request.param == "ffi2":
+        jax.clear_caches()
 
 
 def _rel(a, b):
@@ -239,11 +248,15 @@ def _kernel_case(nz, ni, kind):
 
 
 def _kernel_run(device, d, s, c, r):
-    """Raw factor and solve of the ffi kernel on `device`: [lu, perm, x, xs], xs the solve of (r, 2r, -r)."""
+    """Raw factor and solve of the ffi kernel on `device`: [lu, perm, x, xs], xs the solve of (r, 2r, -r).
+
+    Fresh traces, so a patched `fast_mod.BT_SIDES` takes effect.
+    """
     a = [jax.device_put(jnp.asarray(v), device) for v in (d, s, c, r, np.stack([r, 2.0 * r, -r]))]
-    lu, perm = jax.jit(fast_mod._ffi_factor)(*a[:3])
-    x = jax.jit(fast_mod._ffi_solve)(lu, perm, a[1], a[2], a[3])
-    xs = jax.jit(jax.vmap(fast_mod._ffi_solve, in_axes=(None, None, None, None, 0)))(lu, perm, a[1], a[2], a[4])
+    lu, perm = jax.jit(lambda *v: fast_mod._ffi_factor(*v))(*a[:3])
+    x = jax.jit(lambda *v: fast_mod._ffi_solve(*v))(lu, perm, a[1], a[2], a[3])
+    stacked = jax.vmap(lambda *v: fast_mod._ffi_solve(*v), in_axes=(None, None, None, None, 0))
+    xs = jax.jit(stacked)(lu, perm, a[1], a[2], a[4])
     return [np.asarray(v) for v in (lu, perm, x, xs)]
 
 
@@ -261,18 +274,25 @@ def _assert_close(got, ref, rtol, name, same_nonfinite=True):
     return err / scale if scale else 0.0
 
 
+@pytest.mark.parametrize("sides", [1, 2])
 @pytest.mark.parametrize(("nz", "ni", "kind"), KERNEL_CASES)
-def test_cuda_kernel_matches_cpu_kernel(nz, ni, kind):
+def test_cuda_kernel_matches_cpu_kernel(nz, ni, kind, sides, monkeypatch):
     """Raw factor and solve (one rhs and a stack on the same factors) of the CUDA kernel against the CPU kernel.
 
     Cases are `_kernel_case`. On `tie` the smaller row must win on both; on `singular` both kernels must put inf/nan in
     the same places, and the same values there in the first layer (beyond it the Gauss-Jordan inverse of the singular
     block is non-finite everywhere, as the CPU kernel's, but not with the same inf/nan mix; a numpy emulation reads
     two infs for nans in lu, all-nan solutions on both). Permutations are equal in every layer, the first layer's lu
-    within KERNEL_RTOL, the rest of lu and the solutions within GJ_KERNEL_RTOL.
+    within KERNEL_RTOL, the rest of lu and the solutions within GJ_KERNEL_RTOL. With `sides` 2 (VULCAN3_BT_SIDES) both
+    run the two-sided pair, whose layers above the meeting layer must be the one-sided CUDA factor's bit for bit and
+    whose solutions must be the one-sided ones within GJ_KERNEL_RTOL (measured up to 4.4e-14, on `tie`); the same
+    holds for the system upside down, which puts the case's special block in the bottom-up half.
     """
     dev = _cuda_device()
     d, s, c, r = _kernel_case(nz, ni, kind)
+    if sides == 2:
+        one = _kernel_run(dev, d, s, c, r)
+        monkeypatch.setattr(fast_mod, "BT_SIDES", 2)
     cpu = _kernel_run(jax.devices("cpu")[0], d, s, c, r)
     gpu = _kernel_run(dev, d, s, c, r)
     np.testing.assert_array_equal(gpu[1], cpu[1])
@@ -285,7 +305,21 @@ def test_cuda_kernel_matches_cpu_kernel(nz, ni, kind):
     errs = {"lu[0]": _assert_close(gpu[0][0], cpu[0][0], KERNEL_RTOL, "lu[0]")}
     for name, i in (("lu", 0), ("x", 2), ("stacked x", 3)):
         errs[name] = _assert_close(gpu[i], cpu[i], GJ_KERNEL_RTOL, name, same_nonfinite=False)
-    print(f"\n{nz}_{ni}_{kind} vs CPU kernel: " + ", ".join(f"{k} {v:.1e}" for k, v in errs.items()))
+    if sides == 2:
+        top = nz // 2  # block_thomas_common.h bt_meeting_layer
+        assert gpu[0][:top].tobytes() == one[0][:top].tobytes()
+        assert np.array_equal(gpu[1][:top], one[1][:top])
+        for name, i in (("x vs one-sided", 2), ("stacked x vs one-sided", 3)):
+            errs[name] = _assert_close(gpu[i], one[i], GJ_KERNEL_RTOL, name, same_nonfinite=False)
+        # the system upside down: the case's special first block is now the last, eliminated by the bottom-up half
+        flip = [np.ascontiguousarray(a[::-1]) for a in (d, c, s, r)]
+        f_gpu, f_cpu = (_kernel_run(dv, *flip) for dv in (dev, jax.devices("cpu")[0]))
+        np.testing.assert_array_equal(f_gpu[1], f_cpu[1])
+        errs["flipped x"] = _assert_close(f_gpu[2], f_cpu[2], GJ_KERNEL_RTOL, "flipped x", same_nonfinite=False)
+        errs["flipped x vs one-sided"] = _assert_close(
+            f_gpu[2][::-1], one[2], GJ_KERNEL_RTOL, "flipped x vs one-sided", same_nonfinite=False
+        )
+    print(f"\n{nz}_{ni}_{kind} sides {sides} vs CPU kernel: " + ", ".join(f"{k} {v:.1e}" for k, v in errs.items()))
 
 
 @pytest.mark.parametrize(
@@ -339,14 +373,15 @@ for nz, ni in [(1, 5), (3, 16), (4, 33), (6, 64)] + [(3, 89), (2, 96)] * one_buf
 """
 
 
+@pytest.mark.parametrize("sides", ["1", "2"])
 @pytest.mark.parametrize("buffers", ["1", "2"])
 @pytest.mark.parametrize("tool", ["memcheck", "racecheck", "synccheck", "initcheck"])
-def test_cuda_kernel_under_compute_sanitizer(tool, buffers):
+def test_cuda_kernel_under_compute_sanitizer(tool, buffers, sides):
     """Opt-in: set VULCAN3_COMPUTE_SANITIZER to the compute-sanitizer binary.
 
-    The CUDA factor and a stacked solve on small pivoting shapes run under each tool, with the one- and two-buffer
-    solve variants, and any report fails. XLA's platform allocator gives each buffer its own allocation, so memcheck
-    sees an overrun past it; command buffers are off, so the launches are plain.
+    The CUDA factor and a stacked solve on small pivoting shapes run under each tool, with the one- and two-buffer solve
+    variants, one- and two-sided, and any report fails. XLA's platform allocator gives each buffer its own allocation,
+    so memcheck sees an overrun past it; command buffers are off, so the launches are plain.
     """
     exe = os.environ.get("VULCAN3_COMPUTE_SANITIZER")
     if not exe:
@@ -359,6 +394,8 @@ def test_cuda_kernel_under_compute_sanitizer(tool, buffers):
         XLA_PYTHON_CLIENT_PREALLOCATE="false",
         XLA_FLAGS="--xla_gpu_enable_command_buffer=",
         VULCAN3_BT_BUFFERS=buffers,
+        VULCAN3_SOLVER="ffi",
+        VULCAN3_BT_SIDES=sides,
     )
     res = subprocess.run(
         [exe, "--tool", tool, "--error-exitcode", "1", sys.executable, "-c", _SANITIZER_CHILD],
@@ -377,7 +414,8 @@ def test_cuda_kernel_under_compute_sanitizer(tool, buffers):
 # process, so each setting runs in its own child; the child captures the
 # stage-1 systems on the CPU and returns them too, so the comparisons also
 # prove both children solved the same bytes. The same runs check the factor
-# on the real blocks.
+# on the real blocks, and the two-sided pair (VULCAN3_BT_SIDES=2, children of
+# its own) against the one-sided kernels.
 BUFFER_DTS = (3.8e4, 1e6, 1e11)
 _BUFFER_NETS = {  # fixture, config, the child's network environment
     "HD189": ("adj_state_hd189.npz", {"VULCAN3_NETWORK": "thermo/NCHO_photo_network.txt"}),
@@ -413,7 +451,10 @@ np.savez(out, **res)
 
 @pytest.fixture(scope="module")
 def buffer_variants(tmp_path_factory):
-    """Per network, each child's output, runs[buffers], or the reason the two-buffer kernels cannot run here."""
+    """Per network, each child's output, runs[buffers] and runs[buffers + "/sides2"].
+
+    Where the two-buffer kernels do not fit the GPU, runs["no_two_buffers"] holds the reason instead of their outputs.
+    """
     runs = {}
 
     def run(net):
@@ -421,10 +462,14 @@ def buffer_variants(tmp_path_factory):
             return runs[net]
         fixture, net_env = _BUFFER_NETS[net]
         out, tmp = {}, tmp_path_factory.mktemp(net)
-        for buffers in ("2", "1"):
+        for buffers, sides in (("1", "1"), ("1", "2"), ("2", "1"), ("2", "2")):
             env = {k: v for k, v in os.environ.items() if k != "JAX_PLATFORMS"}
             env.update(net_env, VULCAN3_BT_BUFFERS=buffers)
-            path = tmp / f"buffers{buffers}.npz"
+            key = buffers
+            if sides == "2":
+                env.update(VULCAN3_SOLVER="ffi", VULCAN3_BT_SIDES=sides)
+                key += "/sides2"
+            path = tmp / f"buffers{buffers}_sides{sides}.npz"
             res = subprocess.run(
                 [sys.executable, "-c", _BUFFERS_CHILD, str(ROOT), fixture, net, str(path)],
                 capture_output=True,
@@ -435,40 +480,41 @@ def buffer_variants(tmp_path_factory):
                 check=False,
             )
             if buffers == "2" and res.returncode and "shared memory per block" in res.stderr:
-                runs[net] = next(ln for ln in res.stderr.splitlines() if "shared memory per block" in ln)
-                return runs[net]
+                out["no_two_buffers"] = next(ln for ln in res.stderr.splitlines() if "shared memory per block" in ln)
+                break
             assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-4000:]
-            out[buffers] = dict(np.load(path))
+            out[key] = dict(np.load(path))
         runs[net] = out
         return out
 
     return run
 
 
-def _buffer_runs(net, buffer_variants):
-    """`buffer_variants(net)`; skips without a CUDA device, the fixture, or room for the two-buffer kernels."""
+def _buffer_runs(net, buffer_variants, two_buffers=True):
+    """`buffer_variants(net)`; skips without a CUDA device, the fixture, or (if asked) room for two buffers."""
     _cuda_device()
     fixture = _BUFFER_NETS[net][0]
     if not (ROOT / "tests" / "data" / fixture).exists():
         pytest.skip(f"{fixture} missing")
     runs = buffer_variants(net)
-    if isinstance(runs, str):
-        pytest.skip(f"two-buffer kernel does not fit this GPU: {runs}")
+    if two_buffers and "no_two_buffers" in runs:
+        pytest.skip(f"two-buffer kernel does not fit this GPU: {runs['no_two_buffers']}")
     return runs
 
 
+@pytest.mark.parametrize("sides", ["", "/sides2"])
 @pytest.mark.parametrize(
     ("net", "case"),
     [(net, f"dt{dt:g}") for net in _BUFFER_NETS for dt in BUFFER_DTS] + [("HD189", "tie"), ("HD189", "singular")],
 )
-def test_one_buffer_kernels_are_bitwise_the_two_buffer_ones(net, case, buffer_variants):
+def test_one_buffer_kernels_are_bitwise_the_two_buffer_ones(net, case, sides, buffer_variants):
     """The factor (lu, perm) and a three-rhs solve (x) of the one-buffer kernels against the two-buffer ones.
 
     Cases: the real stage-1 blocks of both networks at the run's
-    dt, 1e6 and dt_max, and `_kernel_case`'s tie and singular blocks.
+    dt, 1e6 and dt_max, and `_kernel_case`'s tie and singular blocks; one- and two-sided.
     """
     runs = _buffer_runs(net, buffer_variants)
-    two, one = runs["2"], runs["1"]
+    two, one = runs["2" + sides], runs["1" + sides]
     for k in ("diag", "sup", "sub", "rhs", "lu", "perm", "x"):
         assert two[f"{case}/{k}"].tobytes() == one[f"{case}/{k}"].tobytes(), k
     assert np.isfinite(one[f"{case}/x"]).all() != (case == "singular")
@@ -499,6 +545,34 @@ def test_gauss_jordan_factor_on_real_blocks(net, case, buffer_variants):
         f"perm equal in {same:.1%} of layers"
     )
     assert res_gpu <= max(2.0 * res_cpu, 10.0 * res_dense) + 1e-12, (res_gpu, res_cpu, res_dense)
+
+
+@pytest.mark.parametrize(("net", "case"), [(net, f"dt{dt:g}") for net in _BUFFER_NETS for dt in BUFFER_DTS])
+def test_two_sided_kernels_on_real_blocks(net, case, buffer_variants):
+    """The two-sided pair (VULCAN3_BT_SIDES=2) against the one-sided kernels on the real stage-1 blocks.
+
+    Both one-buffer children, which fit every GPU (the two-buffer ones are bitwise the same, tested above). The layers
+    above the meeting layer are the one-sided factor's bit for bit; the rest
+    eliminate from the other end, so the solution is judged by its residual with check_real_blocks' bar: no worse than
+    max(2x the one-sided kernel's, 10x LAPACK gbsv's). The solutions' difference is printed.
+    """
+    runs = _buffer_runs(net, buffer_variants, two_buffers=False)
+    one, two = runs["1"], runs["1/sides2"]
+    for k in ("diag", "sup", "sub", "rhs"):
+        assert one[f"{case}/{k}"].tobytes() == two[f"{case}/{k}"].tobytes(), k
+    top = one[f"{case}/diag"].shape[0] // 2  # block_thomas_common.h bt_meeting_layer
+    for k in ("lu", "perm"):
+        assert one[f"{case}/{k}"][:top].tobytes() == two[f"{case}/{k}"][:top].tobytes(), k
+    diag, sup, sub, rhs = (jnp.asarray(one[f"{case}/{k}"]) for k in ("diag", "sup", "sub", "rhs"))
+    x_one, x_two = jnp.asarray(one[f"{case}/x"][0]), jnp.asarray(two[f"{case}/x"][0])  # the rhs r of (r, 2r, -r)
+    assert bool(jnp.isfinite(x_two).all())
+    res_two, res_one = _resid(diag, sup, sub, x_two, rhs), _resid(diag, sup, sub, x_one, rhs)
+    res_dense = _resid(diag, sup, sub, banded_solve(diag, sup, sub, rhs), rhs)
+    print(
+        f"\n{net} {case}: residual two-sided {res_two:.2e}, one-sided {res_one:.2e}, gbsv {res_dense:.2e}; "
+        f"x rel diff {_rel(x_one, x_two):.1e}"
+    )
+    assert res_two <= max(2.0 * res_one, 10.0 * res_dense) + 1e-12, (res_two, res_one, res_dense)
 
 
 def capture_stage1(fixture: str, cfg_name: str, dt: float):
@@ -730,6 +804,21 @@ def test_matrix_free_operator_matches_the_dense_one(fast):
     check_matrix_free("adj_state_hd189.npz", "HD189", fast.BACKEND)
 
 
+@pytest.mark.parametrize(
+    ("solver", "sides", "match"),
+    [
+        ("ffi", "3", "expected '1' \\(default\\) or '2'"),
+        ("fast", "2", "set VULCAN3_SOLVER=ffi"),
+        ("reference", "2", "set VULCAN3_SOLVER=ffi"),
+    ],
+)
+def test_bt_sides_refuses_unknown_values_and_other_solvers(solver, sides, match, monkeypatch):
+    monkeypatch.setenv("VULCAN3_SOLVER", solver)
+    monkeypatch.setenv("VULCAN3_BT_SIDES", sides)
+    with pytest.raises(ValueError, match=match):
+        _settings.bt_sides()
+
+
 def test_fast_is_the_default_solver():
     """With the switch unset, `jax_step` binds the `solver_fast` entry points."""
     if "VULCAN3_SOLVER" in os.environ:
@@ -776,10 +865,14 @@ def test_cuda_build_stamp_covers_arch_and_nvcc(change, tmp_path, monkeypatch):
 _CHILD = r"""
 import os, sys
 os.environ["VULCAN3_ATOM_LIST"] = "H,O,C,N,S"
+sides = @SIDES@
+if sides == 2:  # read at import, as in a run
+    os.environ.update(VULCAN3_SOLVER="ffi", VULCAN3_BT_SIDES="2")
 repo = sys.argv[1]
 sys.path.insert(0, os.path.join(repo, "tests"))
 from test_solver_fast import check_matrix_free, check_real_blocks
 import vulcan3.solver_fast as fast_mod
+assert fast_mod.BT_SIDES == sides, fast_mod.BT_SIDES
 backend = @BACKEND@
 if backend == "ffi":
     assert fast_mod._on_cuda(), "the ffi child must run on the CUDA backend"
@@ -795,7 +888,7 @@ def test_fast_on_real_w39b_blocks(fast):
 
     # `ffi` runs only on a CUDA host (the fixture), and its child on the same backend
     res = run_child(
-        _CHILD.replace("@BACKEND@", repr(fast.BACKEND)),
+        _CHILD.replace("@BACKEND@", repr(fast.BACKEND)).replace("@SIDES@", str(fast.BT_SIDES)),
         network="thermo/SNCHO_photo_network_2025.txt",
         label="solver_fast W39b",
         platforms=os.environ["JAX_PLATFORMS"] if fast.BACKEND == "ffi" else "cpu",

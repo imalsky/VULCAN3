@@ -98,6 +98,13 @@ kernel's factor format and its results to roundoff, not bitwise. It takes at mos
 network is refused while the step is traced. The kernel's header gives the launch layouts. `python -m vulcan3.solver_fast
 --cuda` builds it, on a host with nvcc, for sm_80 and later. Without the library a device call under `ffi` fails at dispatch.
 
+`VULCAN3_BT_SIDES=2` switches both `ffi` kernels to a two-sided sweep that meets at layer `m = nz // 2`. Layers above `m`
+eliminate downward as above. Layers below `m` eliminate upward, `A''_j = A_j - B_j inv(A''_{j+1}) C_{j+1}`. Layer `m`
+takes both Schur terms. The solve runs forward from both ends to `m`, solves layer `m`, and substitutes back outward. Each
+serial chain is about `nz / 2` layers long, not `nz`. The factors above `m` are the one-sided ones bit for bit; the
+solution differs from the one-sided one by roundoff. On a CUDA device the factor is two launches (the two halves, then layer
+`m`), and so is each solve. Its measurements are in notes "Efficiency program".
+
 ## Condensation
 
 `conden.update_conden_rates` recomputes each condensation and evaporation rate:
