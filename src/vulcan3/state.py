@@ -619,10 +619,22 @@ def _same_file(want: str, have: str, what: str) -> bool:
         ) from exc
 
 
+def _same_nasa9(want: str, have: str) -> bool:
+    """Return True when the ``NASA9/`` folders beside the networks `want` and `have` hold the same files, byte for byte.
+
+    The equilibrium seed reads the import-time network's folder and the rate build reads the cfg's, so two folders
+    that differ give a seed and reverse rates from different thermodynamics.
+    """
+    folders = [Path(net).parent / "NASA9" for net in (want, have)]
+    files = [{f.name: f.read_bytes() for f in d.glob("*") if f.is_file()} for d in folders]
+    return files[0] == files[1]
+
+
 def _frozen_mismatch(cfg: Config) -> dict[str, tuple]:
     """Return the import-frozen knobs (`config._FROZEN_ENV`) on which `cfg` disagrees with the first `import vulcan3`.
 
-    Returned as ``{knob: (requested, import-time)}``. A file knob matches a byte-identical copy at another path.
+    Returned as ``{knob: (requested, import-time)}``. A file knob matches a byte-identical copy at another path;
+    a network copy must also have the same ``NASA9/`` files.
 
     The network (``ni``/``nr``/``spec_list`` and the codegen RHS), the
     composition table (``composition.py``) and the reservoir-projection
@@ -640,7 +652,7 @@ def _frozen_mismatch(cfg: Config) -> dict[str, tuple]:
         else:
             want = str(Path(resolve_data_path(getattr(cfg, knob))).resolve())
             have = str(Path(loaded[knob]).resolve())
-            if not _same_file(want, have, knob):
+            if not _same_file(want, have, knob) or (knob == "network" and want != have and not _same_nasa9(want, have)):
                 out[knob] = (want, have)
     return out
 
@@ -659,6 +671,7 @@ def _assert_frozen_knobs_match_import(cfg: Config) -> None:
     raise ValueError(
         f"cfg changes the import-locked {', '.join(bad)}: VULCAN3 reads them "
         f"once, at the first `import vulcan3`.\n{lines}"
+        f"A network copy whose NASA9/ files differ counts as another network.\n"
         f"Set {envs} (or the config used at that import) BEFORE the first "
         "`import vulcan3`, or use the subprocess driver."
     )

@@ -134,6 +134,21 @@ def _renamed_species_network(tmp_path):
     return net
 
 
+def _network_copy_with_edited_nasa9(tmp_path):
+    """Copy the default network byte for byte beside a NASA9/ folder with one edited species file."""
+    import shutil
+
+    from vulcan3._paths import PACKAGE_ROOT
+
+    thermo = tmp_path / "thermo"
+    thermo.mkdir()
+    net = shutil.copy(PACKAGE_ROOT / "thermo" / "NCHO_photo_network.txt", thermo)
+    shutil.copytree(PACKAGE_ROOT / "thermo" / "NASA9", thermo / "NASA9")
+    with (thermo / "NASA9" / "CO.txt").open("a") as f:
+        f.write("\n")
+    return net
+
+
 @pytest.mark.strict_isolation
 @pytest.mark.parametrize(
     ("overrides", "pattern"),
@@ -142,6 +157,7 @@ def _renamed_species_network(tmp_path):
         pytest.param({"network": "thermo/NCHO_thermo_network.txt"}, "import-locked", id="same_species_fewer_nr"),
         pytest.param(_reordered_network, "topology|import-locked", id="reordered"),
         pytest.param(_renamed_species_network, "import-locked", id="renamed_species"),
+        pytest.param(_network_copy_with_edited_nasa9, "NASA9", id="same_network_other_nasa9"),
         pytest.param({"atom_list": ["H", "O", "C"]}, "atom_list", id="atom_list"),
         pytest.param({"com_file": "thermo/DOES_NOT_EXIST.txt"}, "com_file", id="com_file"),
     ],
