@@ -78,3 +78,12 @@ def test_duplicate_wavelengths_are_accepted():
     raw = _sflux((1.0, 1.0), (4.0, 1.0), (4.0, 1.0), (9.0, 1.0))
     out = read_sflux_binned(_CFG, bins, raw)
     assert np.all(np.isfinite(out["sflux_top"]))
+
+
+def test_energy_log_counts_only_the_overlap_with_the_file(caplog):
+    """Bins wider than the file are zero-filled, so the diagnostic must still read 100 %, not 67 %."""
+    bins = np.arange(2.0, 9.0)
+    raw = _sflux((3.0, 1.0), (7.0, 1.0))
+    with caplog.at_level("INFO", logger="vulcan3._stellar_flux"), pytest.warns(RuntimeWarning, match="zero-filled"):
+        read_sflux_binned(SimpleNamespace(**{**vars(_CFG), "dbin2": 1.0}), bins, raw)
+    assert "conserving 100.00 % energy" in caplog.text

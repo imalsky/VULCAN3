@@ -129,21 +129,22 @@ def read_sflux_binned(
         )
     sflux_din12_indx = int(transition[0])
 
-    # Energy-conservation diagnostic: raw trapezoidal integral vs. binned sum.
-    raw_left_indx = int(np.searchsorted(raw_lambda, bins_np[0], side="right"))
-    raw_right_indx = int(np.searchsorted(raw_lambda, bins_np[-1], side="right")) - 1
+    # Energy-conservation diagnostic: raw trapezoidal integral vs. binned sum, over the part of the bin range the
+    # file covers (the bins outside it are zero-filled).
+    lo = max(bins_np[0], raw_lambda[0])
+    hi = min(bins_np[-1], raw_lambda[-1])
+    raw_left_indx = int(np.searchsorted(raw_lambda, lo, side="right"))
+    raw_right_indx = int(np.searchsorted(raw_lambda, hi, side="right")) - 1
     sum_origin = 0.0
     for n in range(raw_left_indx, raw_right_indx):
         sum_origin += 0.5 * (raw_flux[n] + raw_flux[n + 1]) * (raw_lambda[n + 1] - raw_lambda[n])
     sum_origin += (
-        0.5
-        * (float(np.interp(bins_np[0], raw_lambda, raw_flux)) + raw_flux[raw_left_indx])
-        * (raw_lambda[raw_left_indx] - bins_np[0])
+        0.5 * (float(np.interp(lo, raw_lambda, raw_flux)) + raw_flux[raw_left_indx]) * (raw_lambda[raw_left_indx] - lo)
     )
     sum_origin += (
         0.5
-        * (float(np.interp(bins_np[-1], raw_lambda, raw_flux)) + raw_flux[raw_right_indx])
-        * (bins_np[-1] - raw_lambda[raw_right_indx])
+        * (float(np.interp(hi, raw_lambda, raw_flux)) + raw_flux[raw_right_indx])
+        * (hi - raw_lambda[raw_right_indx])
     )
 
     sum_bin = dbin1 * np.sum(sflux_top[:sflux_din12_indx])
@@ -151,15 +152,18 @@ def read_sflux_binned(
     sum_bin += dbin2 * np.sum(sflux_top[sflux_din12_indx:])
     sum_bin -= dbin2 * 0.5 * (sflux_top[sflux_din12_indx] + sflux_top[-1])
 
-    logger.info(
-        "The stellar flux is interpolated onto uniform grid of %s (<%s nm) and %s (>=%s nm) "
-        "and conserving %.2f %% energy.",
-        dbin1,
-        dbin_12,
-        dbin2,
-        dbin_12,
-        100 * sum_bin / sum_origin,
-    )
+    if sum_origin > 0.0:
+        logger.info(
+            "The stellar flux is interpolated onto uniform grid of %s (<%s nm) and %s (>=%s nm) "
+            "and conserving %.2f %% energy.",
+            dbin1,
+            dbin_12,
+            dbin2,
+            dbin_12,
+            100 * sum_bin / sum_origin,
+        )
+    else:
+        logger.warning("The stellar flux file %s is zero across the photolysis bins.", cfg.sflux_file)
     return {
         "sflux_top": sflux_top,
         "sflux_din12_indx": sflux_din12_indx,
