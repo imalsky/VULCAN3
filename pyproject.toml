@@ -14,7 +14,8 @@ license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = [
     # Floor: oldest API-compatible release. CI pins 0.6.2, the version the
-    # test tolerances are calibrated against.
+    # test tolerances are calibrated against. No ceiling: the opt-in GPU
+    # photolysis kernel (photo_pallas) needs jax<0.9 and refuses a newer one.
     "jax>=0.5.3",
     "numpy>=1.24",
     "scipy>=1.12",  # lgmres(rtol=...) for the reverse-mode steady-state adjoint

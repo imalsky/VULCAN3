@@ -11,6 +11,7 @@ not bitwise. The tangent is the XLA pair's (`custom_jvp`). Taken under `VULCAN3_
 
 from __future__ import annotations
 
+import importlib.util
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import jax
@@ -235,9 +236,21 @@ def make_two_stream_column(photo_static: _PhotoStatic) -> KernelColumns:
 
     Raises
     ------
+    ImportError
+        If this JAX lacks the Pallas API the kernel is written in.
     ValueError
         If `ag0` is not zero: the kernel has only the isotropic coefficients.
     """
+    from jax.experimental import pallas as pl
+
+    missing = [f"`pallas.{name}`" for name in ("load", "store") if not hasattr(pl, name)]
+    if importlib.util.find_spec("jax.experimental.pallas.triton") is None:
+        missing.append("the Triton backend")
+    if missing:
+        raise ImportError(
+            f"the GPU photolysis kernel needs {', '.join(missing)}, which jax {jax.__version__} lacks (jax 0.9.0 "
+            "removed `load` and `store`): install jax<0.9, or run with VULCAN3_SOLVER=fast"
+        )
     ps = photo_static
     if not ps.ag0_is_zero:
         raise ValueError(

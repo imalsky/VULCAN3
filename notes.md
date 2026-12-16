@@ -630,7 +630,9 @@ Rules whose evidence has no section of its own.
 - CI: unpinned, it resolved jax 0.11.0 with 3 failures of 258; `test_vmap_photo_batch`'s bit identity breaks from jax
   0.10. The 16 GB runner was killed in two of six runs at four workers (~15.8 GB); conftest clears JAX caches per module
   and CI runs three workers (two if it is killed again). jax floor 0.5.3: older versions lack `optimization_barrier`
-  batching or AD rules.
+  batching or AD rules. `photo_pallas` is written in Pallas `load`, `store` and the Triton backend. jax 0.9.0 removed the
+  first two, and the kernel refuses a jax without them [M, the refusal on the 0.9.0 and 0.12.1 wheels]; Triton is deprecated
+  from 0.11.0 [I, JAX's Pallas changelog]. The kernel itself is measured only at 0.6.2.
 - `oracle.yml` runs one process per slow test: in one process the runner was shut down
   during the W39b tangent certificate (12.6 GB of a 16 GB runner) twice. It rebuilds the
   fixtures at HEAD: the tracked arm64 fixtures passed both tests that failed there.

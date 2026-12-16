@@ -294,6 +294,15 @@ def _adjoint_n_solves_below_one(_tmp_path, _monkeypatch):
     )  # fmt: skip
 
 
+def _gpu_kernel_on_a_jax_without_pallas_load(_tmp_path, monkeypatch):
+    from jax.experimental import pallas
+
+    from vulcan3.photo_pallas import make_two_stream_column
+
+    monkeypatch.delattr(pallas, "load", raising=False)  # as jax 0.9.0 and later ship it
+    make_two_stream_column(None)  # the API check runs before the photolysis constants are read
+
+
 def _boundary_flux_row(text, n_values):
     def call(tmp_path, _monkeypatch):
         from vulcan3._transport_setup import _parse_bc_file
@@ -366,6 +375,7 @@ def _config_name_beside_a_folder_of_that_name(tmp_path, monkeypatch):
         (_ini_tp, ValueError, "has 4 layers, the config's nz is 10"),
         (_ini_y, ValueError, "has 4 layers, the config's nz is 10"),
         (_queue_without_an_array_leaf, ValueError, "one leading job axis"),
+        (_gpu_kernel_on_a_jax_without_pallas_load, ImportError, "needs `pallas.load`.*install jax<0.9"),
         (_config_name_beside_a_folder_of_that_name, None, None),
     ],
     ids=lambda v: getattr(v, "__name__", None),
