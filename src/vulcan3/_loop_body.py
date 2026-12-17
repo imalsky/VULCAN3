@@ -467,7 +467,11 @@ def body_fn(
     do_accept, t_next = d.do_accept, d.t_next
 
     # Condensation gates on the pre-step `s.t`, not `t_next`: master's save_step advances var.t after conden runs.
-    s_post = s._replace(y=d.y_post_clip, ymix=d.ymix_new)
+    # A held step relaxes over dt_min, the step it advances the clock by: master's force-accept sets var.dt = dt_min
+    # (op.py:2514-2515) before the relax reads it (op.py:1313).
+    s_post = s._replace(
+        y=d.y_post_clip, ymix=d.ymix_new, dt=jnp.where(d.force_accept, jnp.float64(statics.dt_min), s.dt)
+    )
     trigger_fix = jnp.bool_(False)
     if env.conden_branch is not None:
         in_conden_window = s.t >= jnp.float64(env.start_conden_time)

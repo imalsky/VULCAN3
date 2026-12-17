@@ -467,3 +467,52 @@ def test_a_short_sulfur_lifetime_can_step_at_the_default_floor():
     "Differences from VULCAN master").
     """
     run_child(_FAST_SULFUR_CHILD, network="thermo/SNCHO_photo_network_2025.txt", label="fast sulfur lifetime")
+
+
+_HELD_CONDEN_CHILD = r"""
+import os
+import sys
+
+os.environ["VULCAN3_ATOM_LIST"] = "H,O,C"
+import jax.numpy as jnp
+import numpy as np
+
+from vulcan3 import RunState, legacy_io, op_jax
+from vulcan3.config import default_config
+from vulcan3.outer_loop import OuterLoop
+
+cfg = default_config()
+knobs = dict(
+    atom_list=["H", "O", "C"], use_lowT_limit_rates=False, atm_type="isothermal", Tiso=250.0, nz=12, P_b=1.0e6,
+    P_t=1.0e2, atm_base="H2", ini_mix="const_mix",
+    const_mix={"H2": 0.9878, "H2O": 1.0e-2, "CH4": 1.0e-3, "CO": 1.0e-3, "CO2": 2.0e-4}, use_photo=False,
+    use_ion=False, Kzz_prof="const", const_Kzz=1.0e5, use_vz=False, use_condense=True, condense_sp=["H2O"],
+    non_gas_sp=["H2O_l_s"], use_settling=True, r_p={"H2O_l_s": 1.0e-2}, rho_p={"H2O_l_s": 0.9}, use_relax=["H2O"],
+    humidity=1.0, start_conden_time=0.0, stop_conden_time=1.0e30, fix_species=[], use_sat_surfaceH2O=False,
+    use_ini_cold_trap=False, diff_esc=[], use_adapt_rtol=False, use_vm_mol=False, use_hybrid_vm_mol=False,
+    element_budget_tol=float("inf"), count_max=3, use_print_prog=False,
+)
+for k, v in knobs.items():
+    setattr(cfg, k, v)
+integ = OuterLoop(op_jax.Ros2JAX(), legacy_io.Output(), cfg=cfg)
+state, atm_static = integ.prepare_runstate(RunState.with_pre_loop_setup(cfg))
+out = []
+for dt in (1.0e2, 1.0e6):
+    # A loss record no trial matches, at a spent retry budget: the first trial is held (force-accepted).
+    held = state._replace(
+        dt=jnp.float64(dt), atom_loss_prev=jnp.ones_like(state.atom_loss), retry_count=jnp.int32(110),
+        count_max_dyn=state.accept_count + 1,
+    )
+    final = integ.runner(held, atm_static)
+    assert int(final.force_accept_count) == 1, int(final.force_accept_count)
+    out.append(np.asarray(final.ymix))
+print("MAXDIFF", float(np.max(np.abs(out[0] - out[1]))), float(np.max(np.abs(out[0]))))
+"""
+
+
+def test_a_held_step_relaxes_condensation_over_dt_min():
+    """A held step's condensation must not depend on the step it attempted: it relaxes over dt_min, as master's does."""
+    res = run_child(_HELD_CONDEN_CHILD, network="thermo/CHO_photo_network_lowT.txt", label="held-step condensation")
+    diff, scale = (float(v) for v in res.stdout.split("MAXDIFF")[1].split())
+    assert scale > 0.0
+    assert diff == 0.0, f"held-step ymix depends on the attempted dt by {diff:.3g}"
