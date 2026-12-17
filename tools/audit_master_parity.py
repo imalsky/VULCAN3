@@ -90,6 +90,8 @@ UI_OUTPUT_KEYS = {
     "use_plot_evo",
     "plot_dir",
     "plot_spec",
+    "use_live_plot",
+    "live_plot_frq",
 }
 
 IGNORED_RUNTIME_FILENAMES = {".DS_Store"}

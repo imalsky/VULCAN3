@@ -20,15 +20,17 @@ EXACT_RTOL = 1e-13  # the same formula on both sides, roundoff only
 
 
 def main() -> None:
-    enter_master()
+    # Imported before entering master, so the import-time network is the package's, not the oracle copy's.
     from vulcan3.config import default_config
 
+    enter_master()
     vulcan_cfg = default_config()
     import op
     import vulcan_cfg as master_cfg
 
-    # Exercise update_phi_esc on both sides (HD189 ships diff_esc = []).
+    # Exercise update_phi_esc on both sides (HD189 ships diff_esc = []); escape opens the column.
     vulcan_cfg.diff_esc = ["H"]
+    vulcan_cfg.element_budget_tol = float("inf")
     master_cfg.diff_esc = ["H"]
 
     leave_master()

@@ -165,7 +165,8 @@ def write_master_cfg(root: Path, cfg_text: str) -> None:
     PYTHONHASHSEED=0 as for every master run (its trajectory depends on set
     order).
     """
-    (root / "vulcan_cfg.py").write_text(cfg_text)
+    # repr() writes a non-finite float as `inf` / `nan`, which a cfg module cannot evaluate without the names.
+    (root / "vulcan_cfg.py").write_text("from math import inf, nan\n" + cfg_text)
     regenerate_chem_funs(root)
 
 
