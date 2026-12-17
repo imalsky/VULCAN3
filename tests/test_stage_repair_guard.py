@@ -159,3 +159,34 @@ def test_guard_clamps_only_trace_carrier_cells_of_the_hd189_column():
     fired[:, ridx] = clamped
     assert np.array_equal(g1[~fired], u1[~fired]), "the guard moved a stage-1 cell it did not clamp"
     assert not np.array_equal(g1, raw1), "repair is inert here (vacuous test)"
+
+
+@pytest.mark.parametrize(("share", "kept"), [(0.2, True), (1.0e-4, False)])
+def test_an_over_cell_correction_is_dropped_only_on_a_trace_carrier(share, kept):
+    """A correction larger than its H2O cell is applied where H2O holds 20% of the O, dropped where it holds 1e-4.
+
+    Dropping it on a main carrier leaks the element at every step (the hot-bottom sulfur gain in notes "Stage repair
+    and element budget"); on a trace carrier it would drive the cell negative. No transport, so the repair is the
+    defect over c0.
+    """
+    import jax.numpy as jnp
+
+    from vulcan3 import jax_step
+    from vulcan3.chem_funs import spec_list
+
+    nz, ni = 3, len(spec_list)
+    o, h2o, co, h2 = (spec_list.index(sp) for sp in ("O", "H2O", "CO", "H2"))
+    y = jnp.zeros((nz, ni)).at[:, h2].set(1.0e15).at[:, h2o].set(share * 1.0e10).at[:, co].set((1.0 - share) * 1.0e10)
+    excess = 2.0 * share * 1.0e10  # twice the H2O cell: over the cap
+    k = jnp.zeros((nz, ni)).at[:, o].set(excess)  # an O atom from nowhere: the stage defect
+    zeros = jnp.zeros((nz, ni))
+    c0 = jnp.float64(1.0)
+    n_tot = jnp.sum(y, axis=1, keepdims=True)
+    out = jax_step._repair_stage(k, zeros, c0, zeros, zeros[:-1], zeros[:-1], None, n_tot, y)
+    defect = jax_step._stage_defect(out, zeros, c0, zeros, zeros[:-1], zeros[:-1])
+    o_col = jax_step.IMPORT_ATOM_LIST.index("O")
+    if kept:
+        np.testing.assert_allclose(np.asarray(out[:, h2o]), -excess, rtol=1e-12)
+        assert float(np.max(np.abs(np.asarray(defect)[:, o_col]))) < 1e-12 * excess
+    else:
+        np.testing.assert_array_equal(np.asarray(out[:, h2o]), 0.0)

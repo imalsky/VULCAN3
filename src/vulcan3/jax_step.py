@@ -184,6 +184,11 @@ _DEFECT_FLOOR = 1e-13
 # correction would damage the cell.
 _REPAIR_MAX_CELL_FRAC = 1.0
 
+# A carrier holding at least this share of its element in the layer keeps an over-cap correction: it is a main
+# carrier, and dropping the correction leaks the element (the hot-bottom sulfur gain, H2S at 16-27% of the S). The
+# trace carriers the cap protects hold at most 4.4e-4 (W39b H2S at dt 1e11) (notes "Stage repair and element budget").
+_REPAIR_TRACE_SHARE = 1.0e-2
+
 # Layers per scan iteration of the repair sweep: fewest kernels at an
 # acceptable jvp compile time.
 _REPAIR_SWEEP_UNROLL = 8
@@ -263,12 +268,13 @@ def _repair_stage(
     """Move a Ros2 stage vector's per-layer element defect (`_stage_defect`) onto the reservoir species.
 
     One scalar tridiagonal solve `(c0 - T_rho) c = g` per reservoir. `n_tot` is the (nz, 1) layer density;
-    the reservoir cells of `y` (the step's start state) bound the correction.
+    the reservoir cells of `y` (the step's start state) bound the correction where the carrier is a trace.
 
     At small c0 = 1/(gamma dt) the pivoted LU leaks elements. A defect is
     corrected only above both `_DEFECT_FLOOR` of its terms and
     `REPAIR_ABS_FLOOR` of the layer density. A layer with a pinned atom carrier is skipped. A
-    correction over `_REPAIR_MAX_CELL_FRAC` of its carrier is dropped. Not in
+    correction over `_REPAIR_MAX_CELL_FRAC` of its carrier is dropped where the carrier holds under
+    `_REPAIR_TRACE_SHARE` of its element in the layer. Not in
     VULCAN 2.0 (op.py:2914, :2929).
     """
     if not _CHEM_PROJECTION_ENABLED:
@@ -289,12 +295,14 @@ def _repair_stage(
         dl = jnp.where(pinned, 0.0, dl)
         g = jnp.where(pinned, 0.0, g)
     c = _tridiagonal_solve(dl, d, du, g)
-    # Per layer and atom: drop a correction the carrier cell cannot carry --
-    # one larger than both the cell's own content and the carrier's raw stage
-    # change -- and leave the raw solve there. That layer's element budget
-    # stays open, which the certificate's cumulative element-budget term sees.
+    # Per layer and atom: where the carrier is a trace of its element, drop a correction the cell cannot carry --
+    # one larger than both the cell's own content and the carrier's raw stage change -- and leave the raw solve
+    # there. That layer's element budget stays open, which the certificate's cumulative element-budget term sees.
     cap = _REPAIR_MAX_CELL_FRAC * jnp.maximum(y[:, ridx], jnp.abs(k[:, ridx]))
-    c = jnp.where(jnp.abs(c) > cap, 0.0, c)
+    element = y @ _CHEM_ATOM_COUNTS  # (nz, n_atoms), each atom's layer total
+    own = _CHEM_ATOM_COUNTS[ridx, jnp.arange(ridx.shape[0])] * y[:, ridx]
+    share = jnp.where(element > 0.0, own, 0.0) / jnp.where(element > 0.0, element, 1.0)
+    c = jnp.where((jnp.abs(c) > cap) & (share < _REPAIR_TRACE_SHARE), 0.0, c)
     return k.at[:, ridx].add(c)
 
 

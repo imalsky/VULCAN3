@@ -697,9 +697,11 @@ only within a block, so on imposed large dt its relative residual blows up where
   roundoff onto reservoirs and broke 20-step parity); `config.REPAIR_ABS_FLOOR` 1e-11 of the layer density, absolute
   because a relative floor never fires near steady state (it stalled the JWST tool's HD 189733 b Guillot preset at 30000
   steps against 1506 unrepaired); `_REPAIR_MAX_CELL_FRAC` 1.0 drops a correction larger than its carrier cell (W39b
-  negative H2S band 12 -> 0 at dt 1e11 on the 2021 network, 49 -> 0 at 1e8 on the 2025 one; inert on the gates). Real
-  leaks sit at >= 1e-7 of the layer, roundoff at <= 1e-10. Stage identity after the repair: 1e-13 at dt <= 1e11, up to
-  1e-11 at the cap, so its bar is 1e-10.
+  negative H2S band 12 -> 0 at dt 1e11 on the 2021 network, 49 -> 0 at 1e8 on the 2025 one; inert on the gates), but
+  only where the reservoir holds under `_REPAIR_TRACE_SHARE` 1e-2 of the layer's element, so a main carrier keeps its
+  correction (the hot-bottom columns below). Real leaks sit at >= 1e-7 of the layer, roundoff at <= 1e-10. Stage
+  identity after the repair: 1e-13 at dt <= 1e11, up to 1e-11 at the cap, so its bar is 1e-10; a dropped correction
+  leaves its layer's defect (8.2-8.7e-5 at dt 1e11 in an outside review's case).
 - The repair skips a layer only where a pinned species carries a conserved atom: the electron, pinned in every layer
   under `use_ion`, carries none, so it no longer switches the repair off (`_CHEM_CARRIES_ATOM`). Every network row must
   conserve each element and the charge at load (`composition.refuse_unbalanced_rows`, VULCAN 2's
@@ -793,11 +795,11 @@ only within a block, so on imposed large dt its relative residual blows up where
   TrES-4b column at Tint 700 K, Kzz 1e9 (4000-4432 K at 65-100 bar) ends at the 10000-step cap with S budget drift
   +3.43 and bottom S/H 4.5x its start [M, daw CPU, `bc718ef`, `scratch/hot_columns/`]. The stage solves leave a
   per-layer S defect of 1-54% of the layer's S at block condition numbers 8e17-9e19 (sparse LU and one refinement step
-  alike); the repair's H2S correction there reaches 3.6x the cell, H2S holding 16-27% of the sulfur, so
-  `_REPAIR_MAX_CELL_FRAC` drops it and a step gains up to 22% of column S. Without the cap the same column certifies
-  at 2757 steps with the budget within 2.4e-8 [M]. The element-budget certificate refuses these columns, as it should.
-  Candidate fixes, not adopted: a second pass that puts a dropped correction on the layer's main carrier; or the cap
-  removed (it brings back the trace-H2S negative bands above).
+  alike); the repair's H2S correction there reaches 3.6x the cell, H2S holding 16-27% of the sulfur, so the plain
+  cap dropped it and a step gained up to 22% of column S. Without the cap the same column certifies at 2757 steps with
+  the budget within 2.4e-8; with the cap limited to trace reservoirs (`_REPAIR_TRACE_SHARE`) at 2157 steps, budget
+  within 8.1e-9, longdy 0.098 [M, daw CPU, `49d6d75` plus the rule, `scratch/hot_columns_r2/`]. Not adopted: a second
+  pass putting a dropped correction on the main carrier (more code for the same result).
 - HD189_vulcan3 is a marginal count: its top moves with any bit-level change (2607 / 2702 / 2803 / 2603 / 3242 across
   such changes). With `photo_switch_longdy_thresh` pinned at 1.0 (it is derived as `yconv_min * 10`, so pin it in any
   photo-on convergence study) a tolerance ladder runs 2776 -> 8715 steps and the shipped column sits 5.3e-3 (top-decile

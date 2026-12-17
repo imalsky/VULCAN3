@@ -97,9 +97,10 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
   (`jax_ros2_step(matrix_free=True)`); a reverse-mode caller passes `matrix_free=False`, as `steady_state_grad` does.
   `VULCAN3_CHEM_RHS=grouped` stays opt-in until it is bitwise in full CPU runs too (notes "Efficiency program").
 - The atom-conservation projection and the Ros2 stage repair (`jax_step._repair_stage`) are default-on, not in
-  VULCAN 2.0, and change the solution. `config.REPAIR_ABS_FLOOR`, `jax_step._DEFECT_FLOOR` and
-  `jax_step._REPAIR_MAX_CELL_FRAC` are re-baseline knobs, not tuning ones; a relative floor or a dt gate is the wrong
-  tool. `dt_max` is capped at `config.DT_MAX_S`; a larger value raises (notes "Stage repair and element budget").
+  VULCAN 2.0, and change the solution. `config.REPAIR_ABS_FLOOR`, `jax_step._DEFECT_FLOOR`,
+  `jax_step._REPAIR_MAX_CELL_FRAC` and `jax_step._REPAIR_TRACE_SHARE` are re-baseline knobs, not tuning ones; a
+  relative floor or a dt gate is the wrong tool. `dt_max` is capped at `config.DT_MAX_S`; a larger value raises
+  (notes "Stage repair and element budget").
 - Benchmark a solver change on real blocks from `output/*.vul`, at the run's dt and at `dt_max=1e11`, never on synthetic
   ones; benchmark retrieval throughput at the production shape under `jvp` (notes "Solver conditioning", "Efficiency
   program"). A jit check takes fixture arrays as arguments, never closed over.
