@@ -46,6 +46,7 @@ _VALID = {
     "final_update_photo_frq": 5,
     "print_prog_num": 500,
     "save_evo_frq": 10,
+    "live_plot_frq": 10,
     "use_adapt_rtol": True,
     "adapt_rtol_dec_period": 10,
     "adapt_rtol_inc_period": 1000,
@@ -103,6 +104,7 @@ _NAN = float("nan")
                 "hybrid_central_steps_capped",
                 "print_prog_num",
                 "save_evo_frq",
+                "live_plot_frq",
                 "adapt_rtol_dec_period",
                 "adapt_rtol_inc_period",
             )

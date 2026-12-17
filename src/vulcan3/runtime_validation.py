@@ -604,10 +604,10 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
     errors.extend(_validate_numerical_bounds(cfg))
     errors.extend(_validate_open_column(cfg))
 
-    # Plots run after the solve; refuse a plot request that would fail there.
-    if cfg.use_plot_end or cfg.use_plot_evo:
+    # Plots run during or after the solve; refuse a plot request that would fail there.
+    if cfg.use_plot_end or cfg.use_plot_evo or cfg.use_live_plot:
         if importlib.util.find_spec("matplotlib") is None:
-            errors.append("use_plot_end / use_plot_evo need matplotlib: pip install 'vulcan3[plot]'.")
+            errors.append("use_plot_end / use_plot_evo / use_live_plot need matplotlib: pip install 'vulcan3[plot]'.")
         plot_spec = list(cfg.plot_spec)
         missing = [sp for sp in plot_spec if sp not in species]
         if not plot_spec or missing:

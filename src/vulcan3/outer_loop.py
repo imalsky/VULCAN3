@@ -63,6 +63,11 @@ _TRACED_CHECK = (
 )
 
 
+def _crossed(last: int, count: int, every: int) -> bool:
+    """Whether the accepted-step count passed a multiple of `every` going from `last` to `count`."""
+    return count // int(every) > last // int(every)
+
+
 def _warn_force_accepts(final: JaxIntegState) -> None:
     """Warn once if the run force-accepted a trial; master prints each one (op.py:2519). Traced, nothing to read."""
     forced = final.force_accept_count
@@ -456,10 +461,11 @@ class OuterLoop:
         rs : RunState
             A fresh state (`params.count == 0`).
         chunk : int, optional
-            None runs one compiled loop. N runs the same loop in pieces of N accepted steps, prints a progress block
-            after each (when `use_print_prog`), and on Ctrl+C stores the last finished piece as
-            `self.interrupted_runstate` before re-raising. One loop cannot be interrupted: Ctrl+C reaches Python only
-            when it returns.
+            None runs one compiled loop. N runs the same loop in pieces of N accepted steps. The first piece to
+            pass each multiple of `print_prog_num` prints a progress block (when `use_print_prog`), and of
+            `live_plot_frq` redraws the live plot (when `use_live_plot`). On Ctrl+C the last finished piece is
+            stored as `self.interrupted_runstate` before re-raising. One loop cannot be interrupted: Ctrl+C reaches
+            Python only when it returns.
 
         Returns
         -------
@@ -514,10 +520,11 @@ class OuterLoop:
                 target_ = jnp.asarray(target, state.accept_count.dtype)
                 nxt = self._runner_chunk(state, atm_static, target_)  # type: ignore[misc]  # prepare_runstate built it
                 done = int(nxt.accept_count) < target
-                state = nxt
+                last, state = int(state.accept_count), nxt
                 if done:
                     return state
-                if self._cfg.use_print_prog:
+                count = int(state.accept_count)
+                if self._cfg.use_print_prog and _crossed(last, count, self._cfg.print_prog_num):
                     # print_prog reads only these fields.
                     self.output.print_prog(
                         types.SimpleNamespace(
@@ -526,9 +533,11 @@ class OuterLoop:
                             longdy=float(state.longdy),
                             longdydt=float(state.longdydt),
                         ),
-                        types.SimpleNamespace(
-                            count=int(state.accept_count), where_varies_most=np.asarray(state.where_varies_most)
-                        ),
+                        types.SimpleNamespace(count=count, where_varies_most=np.asarray(state.where_varies_most)),
+                    )
+                if self._cfg.use_live_plot and _crossed(last, count, self._cfg.live_plot_frq):
+                    self.output.plot_live(
+                        np.asarray(state.ymix), np.asarray(rs.atm.pco), rs.metadata.sat_mix, count, float(state.t)
                     )
         except KeyboardInterrupt:
             self.interrupted_runstate = _pack_state.unpack_state(self, state, rs)

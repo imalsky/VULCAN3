@@ -151,8 +151,9 @@ use_sat_surfaceH2O: false
 
 # ====== Setting up numerical parameters for the ODE solver ======
 use_print_prog: true  # print some integration info
-# The CLI runs in chunks of this many steps: a progress block after each
-# (with use_print_prog), and Ctrl+C keeps the last finished chunk.
+# The CLI prints a progress block every this many steps (with use_print_prog) and runs in
+# chunks of this many steps (of its gcd with live_plot_frq under use_live_plot); Ctrl+C keeps
+# the last finished chunk.
 print_prog_num: 500
 dttry: 1.0e-10  # starting timestep, s
 trun_min: 100.0  # minimum of total model time, s
@@ -275,6 +276,8 @@ save_evo_frq: 10  # save every N steps when save_evolution is true
 # their evolution at 1 mbar (plot_evo), for plot_spec, to plot_dir.
 use_plot_end: false
 use_plot_evo: false  # plot the abundance evolution at the end
+use_live_plot: false  # redraw plot_spec's mixing ratios during a CLI run, as VULCAN 2 does (needs matplotlib)
+live_plot_frq: 10  # accepted steps between live-plot redraws
 plot_dir: plot/  # output path for plots
 plot_spec:  # species every shipped network carries
 - H2O

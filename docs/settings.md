@@ -33,6 +33,12 @@ The former `nega_cut` key is refused with this remedy.
 `diff_esc` acts only with `use_topflux` on, in both codes: escape enters the right-hand side through the top flux. Without
 it validation logs a WARNING; under `use_vm_mol` the Jacobian's escape entry still sees it.
 
+`use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
+`live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio
+dashed under `use_condense`. It draws between the compiled chunks of a chunked run (the CLI, or `integ(rs, chunk=N)`),
+so the solution is unchanged; a single-loop `integ(rs)` never draws. It needs matplotlib, the `plot` extra. VULCAN 2's
+flux window, movies and height axis are not ported: their keys warn and are dropped.
+
 `use_hybrid_vm_mol` runs the upwind scheme first, then flips to central differences. After the flip the run gets
 `hybrid_central_steps` (2000 in `default.yaml`) more accepted steps if the upwind phase converged, and
 `hybrid_central_steps_capped` (1000 in `default.yaml`) if it hit `runtime` or `count_max`, as VULCAN 3's vm_branch does; both must be positive integers. A runtime

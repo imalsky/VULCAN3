@@ -34,7 +34,8 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 - Oracle clones (revisions in `tests/science_sources.yaml`, path in the header above) are clean on daw with `core.fileMode false`.
 - Fixtures: the tracked `FIXTURES.json` is the arm64 manifest of a laptop rebuild at the C30 code (each record
   names its commit); its recorded config hashes differ from the current configs (todo.md). daw's `tests/data` is an
-  x86-64 rebuild at `d771ac5`, whose recorded config hashes equal the current configs; `--all` and `--verify` use the
+  x86-64 rebuild at `d771ac5`, whose recorded config hashes differ from the current configs only by the display-only
+  `use_live_plot` / `live_plot_frq` lines; `--all` and `--verify` use the
   gitignored `FIXTURES.x86_64.json` there. Against the previous daw rebuild (`331ed75`) the photo fixtures are bitwise
   equal, and over mixing ratios above 1e-12 the W39b adjoint state moved at most 2.6e-7 dex, the HD209 state 1.3e-5 dex
   (1206 steps) and the HD189 adjoint state 0.065 dex [M]. A manifest record names the run that made that file, so
@@ -295,7 +296,8 @@ Refused or not ported (no physics change)
   `build_atm.py:632`), an atm file with Kzz below 0 or under 2 rows, and a network element the EQ abundance preset
   lacks (VULCAN 2 seeds it at 0 with a print, `build_atm.py:160-163`). VULCAN 2's root `vulcan_cfg.py` and its Earth
   and Jupiter examples carry 7 refused keys (`gs`, `ode_solver`, `nega_cut`, `gibbs_text`, `fastchem_met_scale`,
-  `use_print_delta`, `fix_species_time`; the last is never read by VULCAN 2) and 13 display-only keys.
+  `use_print_delta`, `fix_species_time`; the last is never read by VULCAN 2) and 13 display-only keys, of which
+  `use_live_plot` and `live_plot_frq` are read (the CLI's live mixing-ratio window) and the other 11 warn and are dropped.
 - Not vendored (only what a config, test or consumer reads): VULCAN 2's other networks (NCHO_earth, oxidising, CHO
   thermo, SNCHO_2024, PHO_full, Venus), atm files (Venus, wasp63b, Teq_500, HD189_ter, Mars BCs),
   six stellar spectra, 174 of 300 NASA-9 files and the cross sections of non-network elements. NASA-9 data is read

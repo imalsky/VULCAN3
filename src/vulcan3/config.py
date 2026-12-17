@@ -159,20 +159,18 @@ _REMOVED_KEYS: dict[str, str] = {
 }
 
 
-# Master's display-only keys (live plot, movies, text output). They change
+# Master's display-only keys (flux plot, movies, text output). They change
 # nothing in a run, so a master-style config warns and drops them instead of
 # failing.
 _IGNORED_KEYS = frozenset(
     (
         "movie_dir",
         "plot_TP",
-        "use_live_plot",
         "use_live_flux",
         "use_save_movie",
         "use_flux_movie",
         "plot_height",
         "use_PIL",
-        "live_plot_frq",
         "save_movie_rate",
         "y_time_freq",
         "output_humanread",
@@ -230,7 +228,7 @@ def _validate_keys(d: dict[str, Any], source: str) -> list[str]:
     ignored = sorted(k for k in d if k in _IGNORED_KEYS)
     if ignored:
         warnings.warn(
-            f"{source}: ignoring display-only key(s) {ignored}; VULCAN3 has no live plot, movie or text output.",
+            f"{source}: ignoring display-only key(s) {ignored}; VULCAN3 has no live flux plot, movie or text output.",
             stacklevel=3,
         )
     unknown = sorted(k for k in set(d) - _known_config_keys() - _IGNORED_KEYS if not _ELEMENT_RATIO_KEY.fullmatch(k))

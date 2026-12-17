@@ -50,6 +50,7 @@ _COUNTERS = (
     "final_update_photo_frq",
     "print_prog_num",
     "save_evo_frq",
+    "live_plot_frq",
 )
 # Read only under `use_adapt_rtol`.
 _ADAPT_COUNTERS = ("adapt_rtol_dec_period", "adapt_rtol_inc_period")

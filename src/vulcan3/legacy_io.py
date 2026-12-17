@@ -351,9 +351,8 @@ class Output:
             )
         partial.replace(output_file)
 
-    # Post-run plotters (master's Output.plot_end / plot_evo, restyled): PNGs
-    # in `plot_dir`. matplotlib is the optional `plot` extra, imported here so
-    # a run without plots never needs it.
+    # Plotters (master's Output.plot_end / plot_evo as PNGs in `plot_dir`, restyled, and its live window). matplotlib
+    # is the optional `plot` extra, imported here so a run without plots never needs it.
 
     def plot_end(self, rs: RunState) -> None:
         """Plot final mixing ratios of `cfg.plot_spec` against pressure, saved to `plot_dir/mix.png`."""
@@ -389,6 +388,45 @@ class Output:
             mix_axis=1,
             other_lim=(t_evo.min(), t_evo.max()),
         )
+
+    def plot_live(
+        self, ymix: np.ndarray, pco: np.ndarray, sat_mix: dict[str, np.ndarray], count: int, t: float
+    ) -> None:
+        """Redraw the live window: mixing ratios of `cfg.plot_spec` against pressure (master's `plot_update`).
+
+        Parameters
+        ----------
+        ymix : np.ndarray [nz, ni]
+            Mixing ratios.
+        pco : np.ndarray [nz]
+            Layer-centre pressure, dyne cm^-2.
+        sat_mix : dict
+            Condensable species to its (nz,) saturation mixing ratio, drawn dashed under `use_condense`.
+        count : int
+            Accepted steps so far.
+        t : float
+            Model time, s.
+        """
+        plt = _import_plt()
+        p_bar = pco / BAR_CGS
+        plt.figure("live mixing ratios")
+        plt.ion()
+        for k, sp in enumerate(self._cfg.plot_spec):
+            color = _CYCLE[k % len(_CYCLE)]
+            plt.plot(ymix[:, species.index(sp)], p_bar, color=color, label=sp)
+            if self._cfg.use_condense and sp in self._cfg.condense_sp:
+                plt.plot(sat_mix[sp], p_bar, color=color, ls="--", label=f"{sp} sat")
+        plt.xscale("log")
+        plt.yscale("log")
+        plt.xlim(_PLOT_YMIN, 1.0)
+        plt.ylim(p_bar.max(), p_bar.min())
+        plt.xlabel("mixing ratio")
+        plt.ylabel("pressure (bar)")
+        plt.title(f"{count} steps and {t:.2e} s")
+        plt.legend(frameon=False, fontsize=10, loc="lower left")
+        plt.show(block=False)
+        plt.pause(0.001)
+        plt.clf()
 
     def _plot_species(
         self,
@@ -450,5 +488,7 @@ def _import_plt() -> Any:  # matplotlib is optional, and the type-check environm
     try:
         import matplotlib.pyplot as plt
     except ImportError as exc:
-        raise ImportError("use_plot_end / use_plot_evo need matplotlib: pip install 'vulcan3[plot]'") from exc
+        raise ImportError(
+            "use_plot_end / use_plot_evo / use_live_plot need matplotlib: pip install 'vulcan3[plot]'"
+        ) from exc
     return plt

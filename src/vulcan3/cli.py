@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import logging
+import math
 import os
 import sys
 import time
@@ -139,8 +140,11 @@ def cli_main(argv: list[str] | None = None) -> None:
 
     print(f"VULCAN3 starting integration at t=0, dt={float(runstate.step.dt):.2e}")
     try:
-        # Chunked so Ctrl+C lands between chunks (`OuterLoop.__call__`).
-        runstate = integ(runstate, chunk=int(cfg.print_prog_num))
+        # Chunked so Ctrl+C, progress blocks and the live plot land between chunks (`OuterLoop.__call__`).
+        chunk = int(cfg.print_prog_num)
+        if cfg.use_live_plot:
+            chunk = math.gcd(chunk, int(cfg.live_plot_frq))
+        runstate = integ(runstate, chunk=chunk)
     except KeyboardInterrupt:
         if integ.interrupted_runstate is not None:
             runstate = integ.interrupted_runstate
