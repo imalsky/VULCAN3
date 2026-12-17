@@ -442,7 +442,7 @@ A. Upstream errors corrected in the port
 | C3 | H2O saturation = 0 at exactly 273 K | `build_atm.py:809` | `atm_setup.sat_p_jax` `where(T_C < 0, ice, liquid)`; silent | one grid point | no |
 | C4 | eps Eri spectrum low by R*^4 (3.4265x) | `atm/make_spectra_in_nm.py:25` | rebuilt file, `KNOWN_SFLUX_RESCALES`; declared | 3.43x on the eps Eri drive (JWST tool's WASP-107 b) | no |
 | C5 | duplicated `CH2_1` NASA-9 rows | `fastchem_vulcan/input/nasa9_logK_SNCHOTi.dat:19,421` | retired with the FastChem tree | 0 (rows identical) | 8970337 |
-| C6 | H2S saturation constant 0.001333, 10x low | `build_atm.py:857` | `_saturation._CMHG_TO_BAR` 0.01333; declared | 10x on H2S p_sat; 0 shipped | no |
+| C6 | H2S saturation constant 0.001333, 10x low | `build_atm.py:857` | `_saturation._CMHG_TO_BAR` 0.01333; declared | 10x on H2S p_sat; 0 shipped | yes, `c870b1a5` |
 | C7 | `NH3_l_s` mass is NH2's 16.023 | `thermo/all_compose.txt:167` | 17.031; declared | mean mass, moldiff only | no |
 | C12 | FastChem P/S row order vs hard-coded C++ slots (S molecules used P's polynomial) | `mass_action_constant.cpp:388-389` + `.dat` rows | rows reordered, `test_abundance_presets_keep_fastchem_slot_order`; declared | atomic S 2.6-3.1 dex, molecules <= 0.004 dex (initial state only) | no (8970337 inert) |
 | C13 | Earth example: `Ar` in `atom_list`, no Ar species | `cfg_examples/vulcan_cfg_Earth.py:6,39` | `runtime_validation` refuses carrier-less elements and non-network `const_mix` keys; silent | 0 shipped | 436cf3c6 |
@@ -500,8 +500,8 @@ B. Found in upstream, kept at parity
 | id | defect | upstream | port | size | fixed upstream |
 |---|---|---|---|---|---|
 | P1 | unweighted atom-conservation diagnostic feeds `step_ok` and the adaptive rtol | `op.py:2472-2487` | `body_fn` `atom_loss_new` | unmeasured; a fix re-baselines | no |
-| P2 | two-stream pole `ll = -w0/(1/mu^2 - (1-w0)/edd^2)`; the clip is dead code | `op.py:2652`, clip `:2666` | `photo.compute_flux_jax` | 0.1-0.5% of cells, diffuse flux only; a fix is the analytic limit | no |
-| P3 | condensate mass in the gas mean molecular weight | `build_atm.py:520-525` | `atm_setup.compute_mean_mass` callers | condensation only; fix = restrict to `gas_indx` | no |
+| P2 | two-stream pole `ll = -w0/(1/mu^2 - (1-w0)/edd^2)`; the clip is dead code | `op.py:2652`, clip `:2666` | `photo.compute_flux_jax` | 0.1-0.5% of cells, diffuse flux only; kept: only cells within 1e-9 of the pole move, and one exactly on it fails as a non-finite flux | no |
+| P3 | condensate mass in the gas mean molecular weight | `build_atm.py:520-525` | `atm_setup.compute_mean_mass` callers | condensation only (0.13% of mu on Jupiter); kept: hydrostatics wants the total loading, so only the moldiff term is off | no |
 | P4 | `atm_type='table'` stale `pico` for `dz` | `vulcan.py:118` -> `build_atm.py:406,530,554` | same | `dzi` up to 12%; not live | no |
 | P5 | `const_lowT` sum omits NH3, He as remainder | `build_atm.py:48`, `:213` | `ini_abun._load_const_lowT_y` | He/H 0.83% low at 10x N; not live | no |
 | P7 | photolysis quadrature skips the bin-grid join interval | `op.py:2771-2780` | `photo.compute_J_jax_flat` | HO2 J 0.06% (W39b) / 0.32% (HD189), others <= 0.05% | no |
@@ -689,7 +689,8 @@ only within a block, so on imposed large dt its relative residual blows up where
   / 1e13 / 1e15: +6.1e-5 / -1.3e-3 / -1.7e-3 unrepaired, +5.5e-7 / +5.5e-5 / +5.5e-3 repaired; cost 26.4 -> 26.9 ms per
   step. At dt 1e17 the correction is as singular as the system, hence `DT_MAX_S` 1e15. The float64 step itself is
   unusable well below that (HD189 median species error 5.2e-4 at 1e11, 53 at 1e15); consumers cap their own `dt_max`
-  (largest shipped step 1.3e6 s).
+  (shipped Jupiter reaches the 1e15 s cap). A large-dt NaN needs rate x dt above about 5e15; real transport rates sit
+  at <= 1e-3 /s, and a NaN trial is rejected [M, an outside review's case].
 - `_tridiagonal_solve` is LAPACK dgtsv's partial pivoting as two rolled scans: `c0 - T_rho` is not diagonally dominant
   (-0.37 by column on HD189) and 0.7% of its sub-diagonal entries have the wrong sign, so an unpivoted sweep can hit a
   zero pivot (3x3 counterexample: rows (2,-2,0), (-1,1,-3), (0,2,4)).
@@ -702,6 +703,10 @@ only within a block, so on imposed large dt its relative residual blows up where
   correction (the hot-bottom columns below). Real leaks sit at >= 1e-7 of the layer, roundoff at <= 1e-10. Stage
   identity after the repair: 1e-13 at dt <= 1e11, up to 1e-11 at the cap, so its bar is 1e-10; a dropped correction
   leaves its layer's defect (8.2-8.7e-5 at dt 1e11 in an outside review's case).
+- The repair fixes element totals, not each species equation: the stage's species residual lands on the reservoir
+  (backward error 0.017-0.029 on H2O at dt 1e6, 0.975 on N2H at 1e11, in an outside review's cases; those trials fail
+  the error test, estimate 0.26 and 0.30 against 0.2). The projection's roundoff can flip a minority species' tendency
+  only with rates 2^55 apart; on real states it moves tendencies by <= 7e-7 relative with no sign flip [M].
 - The repair skips a layer only where a pinned species carries a conserved atom: the electron, pinned in every layer
   under `use_ion`, carries none, so it no longer switches the repair off (`_CHEM_CARRIES_ATOM`). Every network row must
   conserve each element and the charge at load (`composition.refuse_unbalanced_rows`, VULCAN 2's
@@ -778,7 +783,7 @@ only within a block, so on imposed large dt its relative residual blows up where
   `operator_column_weights`: `w_0 = dzi[0]`, `w_j = 0.5*(dzi[j-1]+dzi[j])`, `w_last = dzi[-1]`, so a zero-flux update
   telescopes) on that step's own grid over the fixed t=0 column, RELATIVE TO H. The absolute column carries the
   renormalisation's common mode (-1.04e-2 on every element on the planner's WASP-107 b column; as X/H 2.1e-6). Tolerance
-  1e-2: 370x headroom on the worst photo-on gate, 4.6x on a photo-off column. Seven knobs open the budget (`use_topflux`,
+  1e-2: 370x headroom on the worst photo-on gate, 4.6x on a photo-off column. Eight knobs open the budget (`use_topflux`, `diff_esc`,
   `use_botflux`/`v_dep`, `use_fix_sp_bot`, `use_fix_H2He`, the `fix_species` pin, `use_sat_surfaceH2O`,
   `use_condense`: the hydrostatic rebalance scales the gas only and the condensate is clipped at zero; K2-18b without
   its H2O pin at tolerance 1e-2 ends at count_max with O/H drift 1.6e-2, longdy 0.21 from H2O [M, daw, `ddc3be7`]);

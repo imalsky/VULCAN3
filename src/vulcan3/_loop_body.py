@@ -587,8 +587,9 @@ def body_fn(
 
     # Cumulative element budget: loss_eps misses a slow drain. Accumulate each step's change in the operator-weighted
     # atom column of the returned state (after renormalisation and bottom pins) on that step's grid (s.dz), over the
-    # fixed t=0 column; a rejected step adds zero. The gate reads it relative to H: the renormalisation scales every
-    # atom column alike. Tolerance: element_budget_tol.
+    # fixed t=0 column; a rejected step adds zero. The gate reads it relative to H: the renormalisation's factor is
+    # common to every atom within a layer, so it cancels in X/H where the element ratio is uniform with height and
+    # leaves only a second-order residue elsewhere. Tolerance: element_budget_tol.
     budget_ref_safe = jnp.where(s.budget_ref == 0.0, 1.0, s.budget_ref)
     budget_dcol = column_atoms(y_next, s.dz, statics.compo_arr) - column_atoms(s.y_prev, s.dz, statics.compo_arr)
     budget_err_next = s.budget_err + jnp.where(s.budget_ref == 0.0, 0.0, budget_dcol / budget_ref_safe)
