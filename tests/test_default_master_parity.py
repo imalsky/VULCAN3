@@ -28,12 +28,12 @@ from vulcan3._paths import PACKAGE_ROOT
 # (count_max, update_frq, diff_esc, rtol, ymix_min). Case 1: default HD189
 # for 20 steps over every cell, at the FP-accumulation floor (JAX and NumPy
 # rate builds differ by 5.7e-14 and 19 stiff steps amplify it; worst 3.1e-9).
-# Case 2: 200 steps with 40 hydrostatic refreshes and H escape, over cells
-# with master ymix > 1e-10 (trace cells clip on different steps); a
-# misapplied escape Jacobian term reads 3.7e-3.
+# Case 2: 200 steps with 40 hydrostatic refreshes, over cells with master
+# ymix > 1e-10 (trace cells clip on different steps). Escape is not compared:
+# VULCAN 2 applies it only under use_topflux (notes "Parity ledger", C38).
 MATCHED_CASES = [
     (19, 100, [], 5.0e-9, 0.0),
-    (199, 5, ["H"], 1.0e-6, 1.0e-10),
+    (199, 5, [], 1.0e-6, 1.0e-10),
 ]
 # Master-only knobs (not in JAX's default.yaml) are off so master stays quiet.
 MASTER_ONLY = {

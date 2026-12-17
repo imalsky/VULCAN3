@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import logging
 import math
 import numbers
 from collections.abc import Mapping
@@ -68,8 +67,6 @@ _NAME_KNOBS = (
 
 
 _HEADER = "Unsupported or invalid VULCAN3 runtime configuration:\n- "
-
-logger = logging.getLogger(__name__)
 
 
 class RuntimeConfigError(ValueError, RuntimeError):
@@ -249,13 +246,20 @@ def _validate_network_assets(cfg: Config) -> list[str]:
 
 
 def _validate_open_column(cfg: Config) -> list[str]:
-    # The element budget assumes a closed column; a boundary flux or a pin moves the element columns by design, so
-    # the term would only fail at count_max. Escape (diff_esc) is allowed: HD209 certifies with it at the default.
-    # Condensation does too: the hydrostatic rebalance scales the gas only, and the condensate is clipped at zero
-    # (notes "Stage repair and element budget").
+    # The element budget assumes a closed column; a boundary flux, escape or a pin moves the element columns by
+    # design, so the term would only fail at count_max. Condensation does too: the hydrostatic rebalance scales the
+    # gas only, and the condensate is clipped at zero (notes "Stage repair and element budget").
     open_by = [
         key
-        for key in ("use_topflux", "use_botflux", "use_fix_sp_bot", "use_fix_H2He", "fix_species", "use_condense")
+        for key in (
+            "use_topflux",
+            "use_botflux",
+            "use_fix_sp_bot",
+            "use_fix_H2He",
+            "fix_species",
+            "use_condense",
+            "diff_esc",
+        )
         if getattr(cfg, key)
     ]
     # The runner pins surface water only under condensation of H2O (`_build_statics.build_statics`).
@@ -272,19 +276,8 @@ def _validate_open_column(cfg: Config) -> list[str]:
 
 
 def _validate_diffusion_flags(cfg: Config) -> list[str]:
-    """Return errors for a molecular-diffusion option that is switched on where the run would ignore it.
-
-    Escape without a top flux is legal in both codes and inert, so it is logged, not refused.
-    """
+    """Return errors for a molecular-diffusion option that is switched on where the run would ignore it."""
     errors: list[str] = []
-    # Both codes add escape only through the top-flux term (op.py:1487-1490, `jax_step._apply_diffusion_jax`).
-    if cfg.diff_esc and not bool(cfg.use_topflux):
-        logger.warning(
-            "diff_esc %s is not applied: use_topflux is off, and escape enters the right-hand side only through the "
-            "top flux (as in VULCAN 2); under use_vm_mol only the Jacobian's escape entry sees it. Set use_topflux: "
-            "true to apply it.",
-            list(cfg.diff_esc),
-        )
     if not bool(cfg.use_moldiff):
         errors.extend(
             f"{key}=True needs use_moldiff=True: with molecular diffusion off the option does nothing. Set "

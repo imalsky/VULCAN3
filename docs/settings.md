@@ -30,8 +30,11 @@ gas (pre-step mixing ratio at least `mtol` and density at least `atol`) negative
 negative cells; -inf and NaN fail the step (notes "Parity ledger", C29).
 The former `nega_cut` key is refused with this remedy.
 
-`diff_esc` acts only with `use_topflux` on, in both codes: escape enters the right-hand side through the top flux. Without
-it validation logs a WARNING; under `use_vm_mol` the Jacobian's escape entry still sees it.
+`diff_esc` lists species with diffusion-limited escape at the top, whether or not `use_topflux` is on (VULCAN 2 applies it
+only with `use_topflux`). The flux `-Dzz y (1/Hp - m g / (N_A k_B T))` of the top layer, in `[-max_flux, 0]`, is refreshed
+on every accepted step; its loss rate goes on the matrix diagonal of every transport scheme, so a strong escape cannot
+drive the top cell negative. Escape opens the column: a non-empty list needs `element_budget_tol: .inf`. No shipped
+config lists a species (notes "Parity ledger", C38).
 
 `use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
 `live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio

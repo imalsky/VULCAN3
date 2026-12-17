@@ -109,8 +109,7 @@ const_vz: 0  # vertical wind, cm s^-1; only read when use_vz is true and vz_prof
 use_topflux: false  # apply the upper boundary conditions from top_BC_flux_file
 use_botflux: false  # apply the lower boundary conditions from bot_BC_flux_file
 use_fix_sp_bot: {}  # fixed mixing ratios at the lower boundary (e.g. {H2O: 0.01} fixes [H2O] = 0.01 at the surface)
-diff_esc:  # species with diffusion-limited escape at the top of the atmosphere
-- H
+diff_esc: []  # species with diffusion-limited escape at the top of the atmosphere
 max_flux: 10000000000000.0  # upper limit for the diffusion-limited fluxes
 # Only read when use_fix_H2He is true: the model time at which the H2/He
 # bottom mixing ratios are snapshotted and pinned. Inert otherwise.

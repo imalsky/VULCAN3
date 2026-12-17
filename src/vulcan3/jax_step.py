@@ -595,7 +595,9 @@ def _apply_diffusion_jax(
     diff_top = A_total[-1] * y[-1] + C_total[-1] * y[-2]
     diff_int = A_total[1:-1] * y[1:-1] + B_total[1:-1] * y[2:] + C_total[1:-1] * y[:-2]
     diff = jnp.concatenate([diff_0[None], diff_int, diff_top[None]], axis=0)
-    diff = diff.at[-1].add(jnp.where(atm.use_topflux, atm.top_flux / atm.dzi[-1], jnp.zeros_like(atm.top_flux)))
+    # The file's top flux under use_topflux, and the escape flux of each diff_esc species whether or not it is on.
+    top_on = jnp.logical_or(atm.use_topflux, atm.diff_esc_mask)
+    diff = diff.at[-1].add(jnp.where(top_on, atm.top_flux / atm.dzi[-1], jnp.zeros_like(atm.top_flux)))
     return diff.at[0].add(
         jnp.where(
             atm.use_botflux,
@@ -656,21 +658,14 @@ def _ros2_stages(
         jnp.zeros_like(atm.bot_vdep),
     )
     diag_d = diag_d.at[0].add(bot_vdep_term)
-    # Diffusion-limited escape at TOA (`top_flux / y[-1]` on the top-layer
-    # diagonal). Of upstream's live Jacobians, only the upwind ones carry it
-    # (exoclime@80f75b9 op.py:2044-2121, 2366+; vm_branch@84d010d
-    # op.py:2123-2200, 2445+), so the gate is `use_vm_mol`, not "diff_esc
-    # non-empty". The inner `where` mirrors upstream's `y > 0` guard and keeps
-    # the division and its derivative finite at y = 0. The entry exceeds the
-    # true derivative by dzi[-1] (op.py:2106-2107, vm_branch op.py:2185-2186);
-    # kept for bit-parity, LHS only.
+    # Diffusion-limited escape at TOA. The refreshed flux is linear in the top density (`update_phi_esc_jax`), so its
+    # loss rate `top_flux / (y_top dzi)` goes on the matrix diagonal of every transport scheme, and the stage-2 flux is
+    # the same rate on `yk2`. On the `max_flux` branch the flux is constant and this rate is an approximation the
+    # error estimate sees. The inner `where` keeps the division and its derivative finite at y = 0.
     y_top_pos = y[-1] > 0.0
-    diff_lim = jnp.where(
-        atm.diff_esc_mask & y_top_pos,
-        atm.top_flux / jnp.where(y_top_pos, y[-1], 1.0),
-        0.0,
-    )
-    diag_d = diag_d.at[-1].add(diff_lim * jnp.asarray(atm.use_vm_mol, dtype=jnp.float64))
+    esc_live = atm.diff_esc_mask & y_top_pos
+    esc_per_y = jnp.where(esc_live, atm.top_flux / jnp.where(y_top_pos, y[-1], 1.0), 0.0)  # cm s^-1, <= 0
+    diag_d = diag_d.at[-1].add(esc_per_y / atm.dzi[-1])
 
     eye = jnp.eye(ni)
     on_diag = eye[None] != 0.0  # (1, ni, ni), the block diagonal
@@ -713,7 +708,8 @@ def _ros2_stages(
 
     yk2 = y + k1 / r
     A_eddy2, B_eddy2, C_eddy2, A_mol2, B_mol2, C_mol2, _ = _build_diff_coeffs_jax(yk2, atm, grav)
-    diff_at_yk2 = _apply_diffusion_jax(yk2, A_eddy2, B_eddy2, C_eddy2, A_mol2, B_mol2, C_mol2, atm)
+    atm2 = atm._replace(top_flux=jnp.where(esc_live, esc_per_y * jnp.maximum(yk2[-1], 0.0), atm.top_flux))
+    diff_at_yk2 = _apply_diffusion_jax(yk2, A_eddy2, B_eddy2, C_eddy2, A_mol2, B_mol2, C_mol2, atm2)
     rhs_yk2 = _projected_chem_rhs(yk2, M, k_arr) + diff_at_yk2
     if fix_mask is not None:
         rhs_yk2 = jnp.where(fix_mask, 0.0, rhs_yk2)
@@ -800,8 +796,8 @@ def make_atm_static(atm: types.SimpleNamespace, ni: int, nz: int, cfg: Config | 
     use_botflux = bool(cfg.use_botflux)
     gas_mask = jnp.zeros((ni,), dtype=jnp.bool_)
     gas_mask = gas_mask.at[jnp.asarray(atm.gas_indx, dtype=jnp.int32)].set(True)
-    # Independent of the toggles above (see the diff_esc note at the Jacobian assembly). `runtime_validation` refuses a
-    # name the network lacks.
+    # Independent of the toggles above: escape applies whether or not use_topflux is on. `runtime_validation` refuses
+    # a name the network lacks.
     diff_esc_np = np.zeros((ni,), dtype=bool)
     for _sp in cfg.diff_esc:
         diff_esc_np[_spec_list.index(_sp)] = True

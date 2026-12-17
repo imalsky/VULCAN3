@@ -120,9 +120,7 @@ use_fix_sp_bot:  # fixed mixing ratios at the lower boundary (e.g. {H2O: 0.01} f
   H2O_l_s: 0
   CO2: 0.0004
   O2: 0.2
-diff_esc:  # species with diffusion-limited escape at the top of the atmosphere
-- H2
-- H
+diff_esc: []  # species with diffusion-limited escape at the top of the atmosphere
 max_flux: 10000000000000.0  # upper limit for the diffusion-limited fluxes
 # Only read when use_fix_H2He is true: the model time at which the H2/He
 # bottom mixing ratios are snapshotted and pinned. Inert otherwise.

@@ -234,7 +234,7 @@ def update_phi_esc_jax(
     top_flux_in: jnp.ndarray,
     st: AtmRefreshStatic,
 ) -> jnp.ndarray:
-    """Diffusion-limited escape flux at TOA for each species in `diff_esc_idx`, floored at `-max_flux`.
+    """Diffusion-limited escape flux at TOA for each species in `diff_esc_idx`, in [-max_flux, 0].
 
     Other species pass through unchanged.
 
@@ -269,6 +269,7 @@ def update_phi_esc_jax(
     Hp_top = Hp[-1]
 
     flux = -Dzz_esc * y_esc * (1.0 / Hp_top - ms_esc * g_top / (Navo * kb * Tco_top))
-    flux = jnp.maximum(flux, -max_flux)
+    # Outward only: escape never feeds the top layer, also for a species heavier than the mean gas there.
+    flux = jnp.clip(flux, -max_flux, 0.0)
 
     return top_flux_in.at[diff_esc_idx].set(flux)

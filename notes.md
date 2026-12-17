@@ -461,6 +461,7 @@ A. Upstream errors corrected in the port
 | C33 | a fixed step floor above the step the error estimate accepts on a fast species: once a force-accept keeps the state (C29), a trial failing there can only repeat | `vulcan_cfg.py:135` `dt_min` 1e-14 | `default.yaml` `dt_min` 1e-15; declared in `tools/audit_master_parity.py`; `tests/test_dt_min_frozen.py` | 5 of 16 cold W39b draws froze at rtol 0.05, measured before C30 counted M as a collision partner ("Differences from VULCAN master"); 6 of 6 shipped `.vul` bitwise [M] | no |
 | C35 | molecular-diffusion boundary rows weigh the neighbour cell with the boundary cell's gravity, so the first and last interface fluxes differ between their two sides and the column is not conserved (was P9) | `op.py:1549-1558` and the same rows in `diffdf_settling` and four Jacobian builders | `compute_diff_grav`: `g[1]` in the bottom row's `y[1]` coefficient, `g[-2]` in the top row's `y[nz-2]` coefficient; `test_closed_transport_conserves_the_weighted_column`; the oracle copy through `ORACLE_CODE_DELTAS_REPEATED` | closed trace-H Earth H/N +16% at 1.3e15 s -> -0.3% at 1.6e18 s; shipped columns <= 0.019 dex, gate counts unchanged ("Stage repair and element budget") | no |
 | C36 | CH3SCH2 NASA-9 file holds the ethylthiyl isomer CH3CH2S (the raw Burcat entry `C2H5S ethyl thio radical CH3CH2S*`, Hf298 23.324 kcal/mol; the table has no CH3SCH2 entry) | `thermo/NASA9/CH3SCH2.txt` | rebuilt as a NASA-9 fit of the RMG-database SulfurLibrary table for CH3-S-CH2 (Hf298 33.53 kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K) by `tools/ch3sch2_thermo/make_nasa9_file.py`; `ch3sch2_thermo`, declared | G +9.5 to +8.8 kcal/mol at 200-400 K; K2-18b 1876 -> 1956 steps; the two DMS networks only; sizes in "Earth and K2-18b" | no (the three pinned clones carry the same file) |
+| C38 | diffusion-limited escape: the RHS adds the flux only under `use_topflux` (Earth and HD209 listed escape that did nothing), the upwind Jacobians add `top_flux/y` with no RHS term and too large by `dzi[-1]`, the central ones none, and a heavy species could get an inward flux | `op.py:1487-1490`, `:1686-1689`, `:2102-2107`, `:2426-2431`; refresh `op.py:989-993` | escape applies whenever `diff_esc` is set; `atm_refresh.update_phi_esc_jax` clips the flux to [-max_flux, 0] and runs on every accepted step; `_ros2_stages` puts `top_flux/(y_top dzi)` on the diagonal of every scheme and scales the stage-2 flux by `yk2`; a listed species opens the column (`_validate_open_column`); `test_escape_is_a_first_order_loss_at_the_top`; no oracle case exercises escape (`test_default_master_parity` case 2 dropped its inert H escape) | none shipped: Earth and HD209 now ship `diff_esc: []`, which their inert lists equalled; real escape on either is a science change not made | no |
 | L1 | `diffdf_settling_vm` drops the `vm` drift at the bottom interface | `op.py:1845-1848` | consistent; `test_diffusion`; silent | one cell, `use_settling` only | no |
 | L2 | vm_branch setup `vm` rolls a 2-D array without `axis=0` | `vulcan3_vm_branch/build_atm.py:803` | `axis=0`; silent | 5e-10 at step 2 | no |
 | P18 | `sflux-GJ1214.txt` pads 133.75-181.55 nm with 464 zero rows | `atm/stellar_flux/sflux-GJ1214.txt` | upstream's regenerated file, `gj1214_upstream_regenerated`; declared | 0 shipped; regeneration lowers every flux 1.392x | bb9255b1 |
@@ -483,7 +484,6 @@ Port defects fixed back to parity, and JAX-only additions
 | id | kind | upstream | port | size |
 |---|---|---|---|---|
 | C11 | JAX-only | give-up is a dt floor, `op.py:2515-2516` | `batch_max_retries` 110 + force-accept (`_decide_step`); `runtime_validation` refuses any other value, and any `dt_var_min`, `dt_min`, `dt_max` whose reject chain would outlast it | inert and now held so: at 1e-15 the 100th reject reaches the floor (87th from 1e11). Kept because removing it moves `run_jvp` on HD189 photo on [M] ("Approaches tried") |
-| C15 | port defect | escape Jacobian term only under `use_vm_mol` (`op.py:2102-2107`, `:2426-2431`) | `diag_d.at[-1].add(diff_lim * use_vm_mol)` in `jax_ros2_step` | HD209 1206 -> 1211 |
 | C16 | port defect (= P6) | `step_ok` binds `rtol` at import (`op.py:2489,2495`); writes reach only `step_size` (`:3111`) | `_Statics.rtol_accept` | 1058 of 2893 decisions on HD189_vulcan3 |
 | C17 | port defect | bottom pins before delta and clip (`op.py:2945-2953`; `use_fix_H2He` `:2935-2941`) | pins before the rebalance; `test_use_fix_H2He` | 7.7e-3 on HD189 with `{'H2O': 0.5 EQ}` |
 | C18 | port defect | photo-frequency switch waits for `trun_min` / `count_min` (`op.py:1069`, `:819`) | `switch_to_final` gate | HD189 switches after step 121 on both |
@@ -505,7 +505,6 @@ B. Found in upstream, kept at parity
 | P4 | `atm_type='table'` stale `pico` for `dz` | `vulcan.py:118` -> `build_atm.py:406,530,554` | same | `dzi` up to 12%; not live | no |
 | P5 | `const_lowT` sum omits NH3, He as remainder | `build_atm.py:48`, `:213` | `ini_abun._load_const_lowT_y` | He/H 0.83% low at 10x N; not live | no |
 | P7 | photolysis quadrature skips the bin-grid join interval | `op.py:2771-2780` | `photo.compute_J_jax_flat` | HO2 J 0.06% (W39b) / 0.32% (HD189), others <= 0.05% | no |
-| P10 | escape Jacobian entry `top_flux/y[-1]` too large by `dzi[-1]` | `op.py:2106-2107` vs RHS `:1689` | comment at the `diff_lim` term in `jax_ros2_step` | LHS only; HD209's `diff_esc` inert | no |
 | P11 | C2H4O, CH3NO2 listed twice with different masses (HCS's two rows agree since C28) | `all_compose.txt:76/158, 118/161` | `composition._PARITY_DUPLICATES` (first row kept; it excuses the mass only, an atom or charge count that disagrees is refused, and the projection reads the same first rows) | moldiff 7e-5 | no |
 | P12 | H2SO4 mass inconsistent with the S row (the CS family corrected by C28) | `all_compose.txt:143` | same | ~0.2% on trace masses | no |
 | P13 | `CH3SH_branch.csv` grid non-monotonic at the tail | `thermo/photo_cross/CH3SH/CH3SH_branch.csv:142-143` | same | unmeasured | no |
@@ -943,8 +942,8 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   9e9 s). Not the cause: upstream's thermo, the collision limit, the state. Why vulcan3 stays smooth: not found.
 - Upwind and the escape Jacobian entry [M]: the VULCAN 2 example with `use_vm_mol` and hybrid ends at the cap,
   longdy 1.00 from top-layer H from step 6000 on; the pinned vm_branch clone as pure upwind has longdy 488 from
-  top-layer H at step 4500 (vulcan3 1090). The entry (`jax_ros2_step`, kept for parity) is -10.9 s^-1 for H against
-  -8.5e-5 true, with no RHS term while `use_topflux` is off. Upstream master calls a hybrid run at the cap "completed".
+  top-layer H at step 4500 (vulcan3 1090). The entry was -10.9 s^-1 for H against -8.5e-5 true, with no RHS term while
+  `use_topflux` is off; vulcan3 replaced it with a consistent escape term (C38). Upstream master calls a hybrid run at the cap "completed".
 - K2-18b re-add: the `C2H5SH` NASA-9 sets are in the pinned clones' `thermo/NASA9/new_nasa9.TXT` (Burcat G3B3; cut
   as `CH3SCH3.txt` is, byte for byte [M]). Its cross sections are in no clone, branch or repository of the upstream
   author; upstream's threshold is 270 nm. The MPI-Mainz atlas (Keller-Rudek et al. 2013) holds Bridges et al. 1972
@@ -1296,7 +1295,7 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   0.15); Earth with `use_vm_mol` + hybrid never converges upwind (top-layer H cycles 3.3e8 / 3e5 / 57 cm^-3 from
   step ~5000), flips at the 20000 cap and certifies at 24775 (+4774); with `diff_esc: []` it converges upwind at
   12764 and certifies at 17840 (+5076): the escape Jacobian entry (top_flux / y, about -10 s^-1 for H at 57 cm^-3,
-  no RHS term with `use_topflux` off) drives the upwind stall. K2-18b + hybrid flips at 1876 and certifies at 16669
+  no RHS term with `use_topflux` off; replaced by C38) drove the upwind stall. K2-18b + hybrid flips at 1876 and certifies at 16669
   (+14793) on the slope test alone, dt held near 3.2e3 s by S8 at layer 111 alternating between zero and 1e-14..1e-17
   (central odd-even at cell Peclet 2.2-2.5); pure central certifies the same way at 12043. HD189 at `const_Kzz` 1e7
   flips at 986, oscillates ~21000 steps (C2H2, C3H2, O2, HCN at layers 116-123, Peclet above 1.55), settles to
@@ -1608,7 +1607,7 @@ Parity and data
 - HD189 (Kzz 1e10) as evidence the upwind scheme matters (0.000-0.008 dex); freezing `vm` at setup (1.7 dex).
 - A both-sided rate-range clamp (the "-77% SO2" artifact).
 - A strictly-increasing stellar-wavelength check (C4's file has duplicate wavelengths).
-- "Fixing" the escape-flux Jacobian entry or the S8 diagonal cells to match upstream, or patching the TiSNCHO / SNCHO_C3 duplicates or `CH3SH_branch.csv`: breaks bit-parity or touches unconsumed data.
+- "Fixing" the S8 diagonal cells to match upstream, or patching the TiSNCHO / SNCHO_C3 duplicates or `CH3SH_branch.csv`: breaks bit-parity or touches unconsumed data.
 - Matched-step parity past ~step 145 at rtol >= 0.25 (FP amplification): compare converged states.
 - A higher-order vertical transport scheme: the shipped eddy and central moldiff kernels measure second order (1.95-2.00) on a 15x-stretched grid, and nz 150 is converged to about 1% at observable pressures.
 - Bit-moving refactors: folding atm_setup's mu/dz scans into `atm_refresh.hydrostatic_column` (1-2 ulp eager) or `update_mu_dz_jax` onto `atm_setup.mu_dz_g_jax` (`zco` 1 ulp on W39b under jit), one bin-weight contraction in `photo.compute_J_jax_flat`, the shared transport-kernel helpers (`c756201`, reverted `f3dfdf7`: vulcan-forward's `test_queue_is_differentiable` tangent 3.0e-4 -> 1.6e-2, then inside that test's bit-level noise [I], its notes "Batched routes (`converged_y_batch`, `converged_y_queue`)"). Transport-kernel refactors need that full-tier test.

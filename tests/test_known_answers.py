@@ -97,3 +97,38 @@ def test_eddy_transport_is_second_order_on_a_stretched_grid():
         errors.append(np.max(np.abs(diff[1:-1, 1] - exact[1:-1])) / np.max(np.abs(exact)))
     orders = np.log2(np.asarray(errors[:-1]) / np.asarray(errors[1:]))
     assert orders[-1] > 1.9, (errors, orders)
+
+
+def test_escape_is_a_first_order_loss_at_the_top():
+    """Diffusion-limited escape removes top-layer H at rate v / dzi, with use_topflux off, and never drives it negative.
+
+    The flux is linear in the top density, so with nothing else acting the top cell obeys y' = -a y, a = v / dzi[-1].
+    With the loss on the matrix diagonal the step is Ros2's own amplification of that equation, to roundoff, at a small
+    step and at one 1000 times the loss time, where it stays in [0, y0].
+    """
+    network, net = chem_funs.NETWORK, chem_funs.NET_JAX
+    nz, ni = 4, network.ni
+    h = network.species_idx["H"]
+    dzi = np.full(nz - 1, 1.0e5)
+    v_esc = 10.0  # cm s^-1: a loss rate v / dzi of 1e-4 s^-1
+    y0 = jnp.full((nz, ni), 1.0e10)
+    atm = _column(nz, ni, dzi, 0.0)._replace(
+        top_flux=jnp.zeros(ni).at[h].set(-v_esc * 1.0e10), diff_esc_mask=jnp.zeros(ni, dtype=bool).at[h].set(True)
+    )
+    rate = v_esc / dzi[-1]
+    k_arr = jnp.zeros((network.nr + 1, nz))
+    for a_dt, check in ((1.0e-2, "accurate"), (1.0e3, "bounded")):
+        y = np.asarray(jax_step.jax_ros2_step(y0, k_arr, jnp.float64(a_dt / rate), atm, net, matrix_free=False)[0])
+        top = y[-1, h] / 1.0e10
+        # Ros2 on y' = -a y, y(0) = 1, written as the step writes it (c = 1 / (gamma dt)).
+        gamma = 1.0 + 2.0**-0.5
+        c = rate / (gamma * a_dt)
+        k1 = -rate / (c + rate)
+        k2 = (-rate * (1.0 + k1 / gamma) - 2.0 * c * k1) / (c + rate)
+        assert abs(top - (1.0 + 1.5 / gamma * k1 + 0.5 / gamma * k2)) < 1.0e-13, (check, top)
+        if check == "accurate":
+            assert abs(top - np.exp(-a_dt)) < 2.0e-6, top
+        else:
+            assert 0.0 <= top < 1.0e-2, top
+        # Only the top cell's H moves.
+        np.testing.assert_array_equal(y[:-1, h], 1.0e10)

@@ -350,7 +350,7 @@ def _refresh_geometry(
     it: jnp.ndarray | None,
     lane_axis: str | None,
 ) -> JaxIntegState:
-    """Refresh the hydrostatic column and the escape flux on their cadence, and judge the geometry on a candidate.
+    """Refresh the column on its cadence and the escape flux on each accept; judge the geometry on a candidate.
 
     Master refreshes before the rebalance (op.py:905-907); this reads the post-conden `ymix_new` and `sol_clip`, which
     the rebalance leaves alone, so it can follow the certificate candidate that forces it. `s.accept_count` is
@@ -374,18 +374,10 @@ def _refresh_geometry(
     )
 
     def _do_refresh(_: None) -> tuple[jnp.ndarray, ...]:
-        mu_n, g_n, Hp_n, dz_n, zco_n, dzi_n, Hpi_n = _atm_refresh_mod.update_mu_dz_jax(ymix_new, refresh_lane)
-        top_flux_n = _atm_refresh_mod.update_phi_esc_jax(
-            sol_clip,
-            g_n,
-            Hp_n,
-            s.top_flux,
-            refresh_lane,
-        )
-        return mu_n, g_n, Hp_n, dz_n, zco_n, dzi_n, Hpi_n, top_flux_n
+        return _atm_refresh_mod.update_mu_dz_jax(ymix_new, refresh_lane)
 
     def _no_refresh(_: None) -> tuple[jnp.ndarray, ...]:
-        return (s.mu, s.g, s.Hp, s.dz, s.zco, s.dzi, s.Hpi, s.top_flux)
+        return (s.mu, s.g, s.Hp, s.dz, s.zco, s.dzi, s.Hpi)
 
     if lane_axis is None:
         out = jax.lax.cond(
@@ -407,7 +399,13 @@ def _refresh_geometry(
             _no_refresh,
             operand=None,
         )
-    mu_next, g_next, Hp_next, dz_next, zco_next, dzi_next, Hpi_next, top_flux_next = out
+    mu_next, g_next, Hp_next, dz_next, zco_next, dzi_next, Hpi_next = out
+    # The escape flux follows the top density on every accepted step, not on the geometry cadence: the stage reads its
+    # loss rate as top_flux / y_top, which a stale flux would set wrong.
+    top_flux_next = s.top_flux
+    if refresh_static.diff_esc_idx.shape[0]:
+        esc = _atm_refresh_mod.update_phi_esc_jax(sol_clip, g_next, Hp_next, s.top_flux, refresh_lane)
+        top_flux_next = jnp.where(do_accept, esc, s.top_flux)
     geom_rel = jnp.max(
         jnp.stack(
             [

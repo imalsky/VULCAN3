@@ -69,8 +69,8 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
   `reference`; HD189_vulcan3's count is not a gate (it moves with any bit-level change). A transport-kernel refactor
   also owes vulcan-forward's full-tier `test_queue_is_differentiable`. Both are full-tier runs: name them as owed.
 - Keep the parity items of notes "Parity ledger": step acceptance uses the import-bound `rtol`; bottom pins apply
-  before delta and clip; the photo-frequency switch waits for `trun_min` / `count_min`; the escape Jacobian term exists
-  only under `use_vm_mol`; `batch_max_retries` is refused unless 110, and a reject chain must reach `dt_min` first.
+  before delta and clip; the photo-frequency switch waits for `trun_min` / `count_min`; `batch_max_retries` is refused
+  unless 110, and a reject chain must reach `dt_min` first.
 - `conver_ignore`: parity configs ship `[]`, the V3 preset `['HC3N']`; never pick a list because it reproduces a step
   count.
 - Network id columns are output: index photolysis by parser position. `cfg.remove_list` is positional in both
