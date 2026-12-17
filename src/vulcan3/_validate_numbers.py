@@ -78,12 +78,11 @@ def _validate_step_sizes(cfg: Config) -> list[str]:
     # that outlasts the budget, would force-accept a failed step above the floor.
     if _as_float(cfg.batch_max_retries) != _RETRY_BUDGET:
         errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
-    # The first trial takes dttry as it is; the clamp to [dt_min, dt_max] acts only after it.
+    # The first trial takes dttry as it is; the clamp to [dt_min, dt_max] acts only after it, so a larger dttry would
+    # skip the step cap. One below dt_min is a short first step, as in VULCAN 2.
     dttry = _as_float(cfg.dttry)
-    if dt_min < dt_max and math.isfinite(dttry) and not dt_min <= dttry <= dt_max:
-        errors.append(
-            f"dttry={cfg.dttry!r} (first trial step, s) must lie in [dt_min, dt_max] = [{dt_min:g}, {dt_max:g}]."
-        )
+    if math.isfinite(dt_max) and math.isfinite(dttry) and dttry > dt_max:
+        errors.append(f"dttry={cfg.dttry!r} (first trial step, s) must not exceed dt_max={dt_max:g}.")
     dt_var_min = _as_float(cfg.dt_var_min)
     if not (0.0 < dt_var_min and dt_max * dt_var_min**_RETRY_BUDGET < dt_min):
         errors.append(
