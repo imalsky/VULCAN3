@@ -506,7 +506,7 @@ B. Found in upstream, kept at parity
 | P5 | `const_lowT` sum omits NH3, He as remainder | `build_atm.py:48`, `:213` | `ini_abun._load_const_lowT_y` | He/H 0.83% low at 10x N; not live | no |
 | P7 | photolysis quadrature skips the bin-grid join interval | `op.py:2771-2780` | `photo.compute_J_jax_flat` | HO2 J 0.06% (W39b) / 0.32% (HD189), others <= 0.05% | no |
 | P10 | escape Jacobian entry `top_flux/y[-1]` too large by `dzi[-1]` | `op.py:2106-2107` vs RHS `:1689` | comment at the `diff_lim` term in `jax_ros2_step` | LHS only; HD209's `diff_esc` inert | no |
-| P11 | C2H4O, CH3NO2 listed twice with different masses (HCS's two rows agree since C28) | `all_compose.txt:76/158, 118/161` | `composition._PARITY_DUPLICATES` (first row kept) | moldiff 7e-5 | no |
+| P11 | C2H4O, CH3NO2 listed twice with different masses (HCS's two rows agree since C28) | `all_compose.txt:76/158, 118/161` | `composition._PARITY_DUPLICATES` (first row kept; it excuses the mass only, an atom or charge count that disagrees is refused, and the projection reads the same first rows) | moldiff 7e-5 | no |
 | P12 | H2SO4 mass inconsistent with the S row (the CS family corrected by C28) | `all_compose.txt:143` | same | ~0.2% on trace masses | no |
 | P13 | `CH3SH_branch.csv` grid non-monotonic at the tail | `thermo/photo_cross/CH3SH/CH3SH_branch.csv:142-143` | same | unmeasured | no |
 | P14 | TiSNCHO ships three reactions twice | `thermo/TiSNCHO_photo_network.txt:537-542` | `parse_network(duplicates_ok=True)` | 0 (unselected) | yes |

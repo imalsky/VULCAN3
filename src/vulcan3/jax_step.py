@@ -89,11 +89,8 @@ def _build_chem_projection_tables() -> tuple[bool, jnp.ndarray, jnp.ndarray, jnp
     project_atoms = tuple(atom for atom, _ in pairs)
     reservoir_species = tuple(reservoir for _, reservoir in pairs)
 
-    row_by_species = {str(row["species"]): row for row in _composition.compo}
-    atom_counts = np.asarray(
-        [[float(row_by_species[sp][atom]) for atom in project_atoms] for sp in _spec_list],
-        dtype=np.float64,
-    )
+    # The network's composition table, so the projection reads the rows the load check read.
+    atom_counts = np.asarray(_composition.compo_array)[:, [_composition.atom_list.index(a) for a in project_atoms]]
     reservoir_idx = np.asarray(
         [_spec_list.index(sp) for sp in reservoir_species],
         dtype=np.int32,

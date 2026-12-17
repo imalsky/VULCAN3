@@ -104,3 +104,31 @@ def test_species_masses_match_atom_counts():
                         f"condensate {sp} mass {mass_by_sp[sp]} != gas {gas} mass {mass_by_sp[gas]}"
                     )
                 break
+
+
+def test_duplicate_with_disagreeing_atom_counts_is_refused(tmp_path):
+    """A duplicated species whose rows disagree in an atom count is refused at import, even one kept for its mass.
+
+    The load check and the atom-conservation projection both read the first row, so a second row with other atoms
+    would otherwise load unseen.
+    """
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "vulcan3" / "thermo" / "all_compose.txt"
+    lines = src.read_text().splitlines(keepends=True)
+    hcs = [i for i, line in enumerate(lines) if line.split()[:1] == ["HCS"]]
+    assert len(hcs) == 2, hcs
+    fields = lines[hcs[1]].split()
+    fields[6] = "2"  # the S column of the second HCS row
+    lines[hcs[1]] = " ".join(fields) + "\n"
+    table = tmp_path / "all_compose.txt"
+    table.write_text("".join(lines))
+    env = dict(os.environ, VULCAN3_COM_FILE=str(table), JAX_PLATFORMS="cpu")
+    res = subprocess.run(
+        [sys.executable, "-c", "import vulcan3.composition"], env=env, capture_output=True, text=True, check=False
+    )
+    assert res.returncode != 0, res.stdout[-2000:]
+    assert "HCS (rows" in res.stderr, res.stderr[-2000:]

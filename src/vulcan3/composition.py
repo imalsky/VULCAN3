@@ -44,24 +44,30 @@ atom_list: tuple[str, ...] = tuple(
     if name not in ("species", "mass")
 )
 
-# Upstream lists six species twice; these three pairs disagree. Both codes
+# Upstream lists six species twice; two pairs disagree in mass. Both codes
 # take the first row (`list.index`), kept for parity. Any other disagreeing
-# duplicate raises.
-_PARITY_DUPLICATES = {"C2H4O", "CH3NO2", "HCS"}
+# duplicate raises, and so does an atom or charge count that disagrees in these two.
+_PARITY_DUPLICATES = {"C2H4O", "CH3NO2"}
+
+
+def _disagree(a: np.void, b: np.void, sp: str) -> bool:
+    if sp in _PARITY_DUPLICATES:
+        return tuple(a[name] for name in atom_list) != tuple(b[name] for name in atom_list)
+    return bool(a.tolist() != b.tolist())
 
 
 _seen: dict[str, int] = {}
 _bad = [
     f"{sp} (rows {_seen[sp] + 1} and {i + 1})"
     for i, sp in enumerate(compo_row)
-    if _seen.setdefault(sp, i) != i and sp not in _PARITY_DUPLICATES and tuple(compo[_seen[sp]]) != tuple(compo[i])
+    if _seen.setdefault(sp, i) != i and _disagree(compo[_seen[sp]], compo[i], sp)
 ]
 if _bad:
     raise ValueError(
         f"{COM_FILE_PATH}: duplicated species with disagreeing rows: "
         f"{', '.join(_bad)}. First row wins, so the physics would depend on "
-        "file order. Fix the table, or add it to _PARITY_DUPLICATES if it is a "
-        "known upstream bug kept deliberately for parity."
+        "file order. Fix the table; _PARITY_DUPLICATES excuses only a mass that "
+        "differs in a known upstream duplicate, kept for parity."
     )
 
 _ni = chem_funs.ni
