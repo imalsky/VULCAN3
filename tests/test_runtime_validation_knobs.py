@@ -118,6 +118,8 @@ _NAN = float("nan")
         {"P_b": None},
         {"Mp": None},
         {"dttry": None},
+        {"dttry": 1.0e17},  # above dt_max: the first trial would skip the step cap
+        {"dttry": 1.0e-20},  # below dt_min
         {"sl_angle": None},
         {"humidity": "0.5"},
     ],

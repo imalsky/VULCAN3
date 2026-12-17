@@ -69,6 +69,30 @@ def _as_float(raw: Any) -> float:
         return math.nan
 
 
+def _validate_step_sizes(cfg: Config) -> list[str]:
+    errors: list[str] = []
+    dt_min, dt_max = _as_float(cfg.dt_min), _as_float(cfg.dt_max)
+    if not dt_min < dt_max:
+        errors.append(f"dt_min={cfg.dt_min!r} must be < dt_max={cfg.dt_max!r}.")
+    # The retry budget is inert (notes "Parity ledger"): master's only give-up is dt_min. Another value, or a chain
+    # that outlasts the budget, would force-accept a failed step above the floor.
+    if _as_float(cfg.batch_max_retries) != _RETRY_BUDGET:
+        errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
+    # The first trial takes dttry as it is; the clamp to [dt_min, dt_max] acts only after it.
+    dttry = _as_float(cfg.dttry)
+    if dt_min < dt_max and math.isfinite(dttry) and not dt_min <= dttry <= dt_max:
+        errors.append(
+            f"dttry={cfg.dttry!r} (first trial step, s) must lie in [dt_min, dt_max] = [{dt_min:g}, {dt_max:g}]."
+        )
+    dt_var_min = _as_float(cfg.dt_var_min)
+    if not (0.0 < dt_var_min and dt_max * dt_var_min**_RETRY_BUDGET < dt_min):
+        errors.append(
+            f"dt_var_min={cfg.dt_var_min!r} and dt_min={cfg.dt_min!r} must take a reject chain from {dt_max:g} s "
+            f"below dt_min within {_RETRY_BUDGET} rejections."
+        )
+    return errors
+
+
 def _validate_run_knobs(cfg: Config) -> list[str]:
     """Errors for nz, the steady-state look-back, dt_max, the orbit and the analytic Kzz knobs."""
     errors: list[str] = []
@@ -144,20 +168,7 @@ def _validate_numerical_bounds(cfg: Config) -> list[str]:
         errors.append(
             f"photo_lambda_min={cfg.photo_lambda_min!r} must be < photo_lambda_max={cfg.photo_lambda_max!r} nm."
         )
-    dt_min, dt_max = _as_float(cfg.dt_min), _as_float(cfg.dt_max)
-    if not dt_min < dt_max:
-        errors.append(f"dt_min={cfg.dt_min!r} must be < dt_max={cfg.dt_max!r}.")
-    # The retry budget is inert (notes "Parity ledger"): master's only give-up is dt_min. Another value, or a chain
-    # that outlasts the budget, would force-accept a failed step above the floor.
-    if _as_float(cfg.batch_max_retries) != _RETRY_BUDGET:
-        errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
-    dt_start = max(dt_max, _as_float(cfg.dttry))
-    dt_var_min = _as_float(cfg.dt_var_min)
-    if not (0.0 < dt_var_min and dt_start * dt_var_min**_RETRY_BUDGET < dt_min):
-        errors.append(
-            f"dt_var_min={cfg.dt_var_min!r} and dt_min={cfg.dt_min!r} must take a reject chain from {dt_start:g} s "
-            f"below dt_min within {_RETRY_BUDGET} rejections."
-        )
+    errors.extend(_validate_step_sizes(cfg))
     # int32 in the runner; the cadences are modulo divisors there (x % 0 does not raise in XLA). A one-slot
     # conv_step look-back compares the newest state with itself (op.py:1037 caps the look-back at count - conv_step).
     for key in (*_COUNTERS, *(_ADAPT_COUNTERS if bool(cfg.use_adapt_rtol) else ())):
