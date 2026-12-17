@@ -110,6 +110,24 @@ def test_certificate_requires_the_column_element_budget(drain, scale, reason, wh
     assert [t for t, _, _ in failing] == ([] if reason == 1 else ["element budget C/H"])
 
 
+def test_an_infinite_budget_tolerance_switches_the_term_off():
+    """At `element_budget_tol: .inf` an open column certifies even with its H column gone (the drift is 0/0)."""
+    import vulcan3
+    import vulcan3.legacy_io as op
+    from vulcan3 import op_jax, outer_loop
+    from vulcan3.state import RunState
+
+    c = _cfg()
+    c.element_budget_tol = float("inf")
+    integ = outer_loop.OuterLoop(op_jax.Ros2JAX(), op.Output(cfg=c), cfg=c)
+    state, atm_static = integ.prepare_runstate(RunState.with_pre_loop_setup(c))
+    lost_h = jnp.zeros_like(state.budget_err).at[integ._atom_order.index("H")].set(-1.0)
+    final = integ._runner(_candidate(state, c, budget_err=lost_h), atm_static)
+    assert int(final.termination_reason) == 1
+    assert bool(vulcan3.conv_normal(final, c)[0])
+    assert outer_loop.certificate_failures(final, c, integ._atom_order) == []
+
+
 @pytest.mark.parametrize(
     ("err_c", "reason", "why"),
     [

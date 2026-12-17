@@ -591,7 +591,11 @@ def body_fn(
     budget_dcol = column_atoms(y_next, s.dz, statics.compo_arr) - column_atoms(s.y_prev, s.dz, statics.compo_arr)
     budget_err_next = s.budget_err + jnp.where(s.budget_ref == 0.0, 0.0, budget_dcol / budget_ref_safe)
     budget_drift_next = (1.0 + budget_err_next) / (1.0 + budget_err_next[statics.budget_ref_atom]) - 1.0
-    budget_ok_next = candidate & (jnp.max(jnp.abs(budget_drift_next)) < jnp.float64(statics.element_budget_tol))
+    # .inf switches the term off; the drift stays a diagnostic (NaN if the H column is gone).
+    if math.isfinite(statics.element_budget_tol):
+        budget_ok_next = candidate & (jnp.max(jnp.abs(budget_drift_next)) < jnp.float64(statics.element_budget_tol))
+    else:
+        budget_ok_next = candidate
 
     # Column drift (drift_tol; off at .inf, and then not traced): each counted gas column's change since the look-back
     # state, as a fraction of its column now, projected over the time already run. It is the change if the run went

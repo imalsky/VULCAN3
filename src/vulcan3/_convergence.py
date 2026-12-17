@@ -162,10 +162,11 @@ def certificate_failures(
             out.append(("long dy/dt", float(final.longdydt), float(slope_min)))
     if not float(final.aflux_change) < float(cfg.flux_cri):
         out.append(("actinic flux change", float(final.aflux_change), float(cfg.flux_cri)))
-    drift = np.abs(np.asarray(final.budget_drift))
-    i = int(np.argmax(drift))
-    if not drift[i] < float(cfg.element_budget_tol):
-        out.append((f"element budget {atom_order[i]}/H", float(drift[i]), float(cfg.element_budget_tol)))
+    if math.isfinite(float(cfg.element_budget_tol)):
+        drift = np.abs(np.asarray(final.budget_drift))
+        i = int(np.argmax(drift))
+        if not drift[i] < float(cfg.element_budget_tol):
+            out.append((f"element budget {atom_order[i]}/H", float(drift[i]), float(cfg.element_budget_tol)))
     if not bool(_drift_held(final, cfg)):
         from .chem_funs import NETWORK
 
