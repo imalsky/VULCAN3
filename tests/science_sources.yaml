@@ -298,7 +298,7 @@ supported_inputs:
       hash pin above is the whole guard. No shipped config selects it.
 
   thermo/solar_element_abundances.dat:
-    sha256: d6ba87026bc7e634c2781177c6b5391c59816d7080244a98d6ad967432d207b7
+    sha256: 139c51879f2b6c807773c5079a72194e4faabb31ca035ede0daeebcdf7147c1f
     oracle: vulcan2_fastchem_ps_order
     diverges: [fastchem_ps_order, lodders2019_rocky_suppressed]
     note: >-
@@ -311,7 +311,7 @@ supported_inputs:
       elements); the port reads rows by symbol.
 
   thermo/solar_element_abundances_lodders2009.dat:
-    sha256: 03518f1a0a07cad69524bfd11e5b55180f159e6d09b64f4e87b3a7e2c7b5cee1
+    sha256: 8e5d1b3c6db45d47518efac6580ff7a7cee225f42dfc840b01e7fff4ba526bd1
     oracle: vulcan2_fastchem_ps_order
     diverges: [fastchem_ps_order]
     note: >-

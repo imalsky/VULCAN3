@@ -21,7 +21,7 @@ dependencies = [
     "scipy>=1.12",  # lgmres(rtol=...) for the reverse-mode steady-state adjoint
     "PyYAML>=6",  # the config surface is YAML (vulcan3/configs/*.yaml)
     # The ini_mix='EQ' Gibbs minimizer. Install it with --no-deps: its declared
-    # extras (pyfastchem, xarray, thermochem, tqdm) are for parts of exogibbs
+    # dependencies (pyfastchem, xarray, thermochem, tqdm) are for parts of exogibbs
     # this package never touches, and pyfastchem has no aarch64 wheel.
     "exogibbs>=0.6.0,<0.7",
 ]

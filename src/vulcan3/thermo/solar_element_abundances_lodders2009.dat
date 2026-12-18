@@ -1,8 +1,8 @@
 # Lodders (2009) solar abundances, every element at solar: the values of
 # upstream VULCAN's fastchem_vulcan/input/solar_element_abundances.dat
-# (exoclime@80f75b9). Select this file with `fastchem_solar_abundance_file` to
-# compare against an unmodified upstream checkout; the shipped default is the
-# rocky-suppressed file next to this one.
+# (exoclime@80f75b9). It is not an agreement case with upstream's seed (the rocky
+# elements, below); the shipped default is the rocky-suppressed file next to this
+# one.
 #
 # One change from upstream: P comes before S. FastChem fills its element slots
 # in file row order (init_read_files.cpp:204) but hard-codes index_P = 5 and
@@ -18,9 +18,8 @@
 # this file into upstream FastChem; tests/test_oracle_pinning.py checks it.
 #
 # The shipped NCHO/SNCHO networks have no Mg, Si or Fe species, so at solar
-# FastChem locks oxygen into MgO/SiO2/FeO that the kinetics can never release.
-# On HD 189733 b this lowers deep H2O by ~25% and CO2 by ~42% relative to the
-# rocky-suppressed default.
+# upstream's FastChem seed locks oxygen into MgO/SiO2/FeO that the kinetics can
+# never release. vulcan3's ExoGibbs seed sees the network's elements only.
 C   8.4434
 H   12.00
 He  10.9864
