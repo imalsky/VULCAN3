@@ -34,8 +34,8 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 - Oracle clones (revisions in `tests/science_sources.yaml`, path in the header above) are clean on daw with `core.fileMode false`.
 - Fixtures: the tracked `FIXTURES.json` is the arm64 manifest of a laptop rebuild at the C30 code (each record
   names its commit); its recorded config hashes differ from the current configs (todo.md). daw's `tests/data` is an
-  x86-64 rebuild at `d771ac5`, whose recorded config hashes differ from the current configs only by the display-only
-  `use_live_plot` / `live_plot_frq` lines; `--all` and `--verify` use the
+  x86-64 rebuild at `d771ac5`, whose recorded config hashes differ from the current configs by the two live-plot keys,
+  the `print_prog_num` comment and HD209's emptied `diff_esc` list (inert there, C38); `--all` and `--verify` use the
   gitignored `FIXTURES.x86_64.json` there. Against the previous daw rebuild (`331ed75`) the photo fixtures are bitwise
   equal, and over mixing ratios above 1e-12 the W39b adjoint state moved at most 2.6e-7 dex, the HD209 state 1.3e-5 dex
   (1206 steps) and the HD189 adjoint state 0.065 dex [M]. A manifest record names the run that made that file, so
@@ -209,6 +209,10 @@ Integrator
   after the change; no other shipped number moves [M, grep of `configs/*.yaml` for `fix_species` and `use_relax`]. `tests/test_fix_species_level.py`.
 
 Transport
+- Diffusion-limited escape C38: applies whenever `diff_esc` is set, in the RHS and on the matrix diagonal of every
+  scheme, outward only and capped at `max_flux` ("Parity ledger"). Upstream adds the flux to the RHS only under
+  `use_topflux` (`op.py:1487-1490`) and its Jacobian entry in three of its seven builders, without `1/dzi`
+  (`op.py:2106`, `:2226`, `:2430`). Escape needs `use_moldiff`, refuses a species also in the top-flux file, and opens the budget.
 - Molecular-diffusion boundary rows C35 (`jax_step.compute_diff_grav`): the bottom row's `y[1]` coefficient takes
   `g[1]` and the top row's `y[nz-2]` coefficient `g[-2]`, as the interior rows weigh each cell with its own gravity;
   upstream uses the boundary cell's gravity for both (`op.py:1549-1558`). Reason: upstream's rows do not conserve the
@@ -326,7 +330,8 @@ Refused or not ported (no physics change)
   (at 1 or more the look-back slot is the one before the newest, so any run reads as converged; upstream does the
   same, `op.py:1031`), a list knob (including `atom_list`, `loss_ex` and `const_mix`) given as a bare string (read letter by
   letter), null or holding a YAML boolean (an unquoted `NO`), `use_fix_sp_bot` or `const_mix` that is not a mapping, a
-  `dt_max` above `DT_MAX_S` (also refused in `OuterLoop`), a non-integer `remove_list` id (the photolysis row map and
+  `dt_max` above `DT_MAX_S` (also refused in `OuterLoop`), a `dttry` above `dt_max` (the first trial would skip the
+  step cap; one below `dt_min` is a short first step, as upstream), a non-integer `remove_list` id (the photolysis row map and
   the rate table compared it differently),
   a negative `const_Kzz` or `K_max`, `K_p_lev` <= 0, an `atom_list` without H, a non-integer `nz`, `count_max: .inf`,
   `orbit_radius`, `r_star` or `edd` <= 0 under photolysis, a counter given as a string or a boolean, a null or
@@ -456,7 +461,7 @@ A. Upstream errors corrected in the port
 | C28 | CS, CS2, COS, first HCS masses inconsistent with the file's own atomic masses | `thermo/all_compose.txt:133-136` | 44.071 / 76.131 / 60.071 / 45.079; `sulfur_compose_masses`, declared | mean mass, moldiff only | no |
 | C30 | no rate may exceed collision rates: a rate fit extrapolated far from its range (the reverse of CH + M -> C + H + M is ~6e-5 cm3/s at 300 K, 1 bar), or a dissociation reverse from K_eq (S4 + M -> S2 + S2 + M 8.6e-7 cm3/s at 2620 K) | `rates_jax.build_rate_array` | `apply_collision_limit`: each thermal pair scaled by c = min(1, 1e-9 cm3/s / q), q the larger direction's bimolecular-equivalent rate k M^three-body M^(molecules - 2), counted where molecules + three-body >= 2 (M is a collision partner, so q = k for A + M); a first-order direction (s^-1) does not count; `remove_list` is applied first, so a removed slot does not scale its partner (master's `rev_rate` zeroes a removed reverse before the oracle copy's limit); both directions scaled, so K_eq and the equilibrium are kept; `tests/test_collision_limit.py` (value, tangent and removal order) and the oracle copy through `ORACLE_CODE_DELTAS`, whose agreement `test_gibbs` checks on the slots its HD189 column caps | two-body: in NCHO the CH + M and C2H + M reverses (CH below ~560-650 K, C2H below ~900 K at 1 bar, ~1830 K at 100 bar), NH + M (<= 4x, <= 351 K), the forward fits of NCO + NH2 (<= 2x, >= 1880 K) and CN + C2H6 (<= 1.2x, >= 2890 K); SNCHO adds SH + O2 and S + CS + M, TiSNCHO C + SH and Ti + CN. Dissociations, 4-9 slots per network on a 300-3500 K, 1e-4-100 bar grid: S4 + M from ~1100 K (2.3e3x at 3500 K), C4H3 + M in CHO_photo_network_lowT from ~1100 K (6.5e4x), and above ~2000 K the reverses of C2H2 + C4H3, C3H3 + C3H3, CH2 + C2H2, C2H2 + C2H3, H + C2H4, CH3 + SH, S4 + S4 (up to 5e4x at 3500 K, 1e-4 bar). Gates HD189 / HD209 / W39b keep 1495 / 1206 / 1084 on `fast` and `reference`; y moves at most 4.8e-7 / 4.8e-5 / 3.0e-6 relative above 1 cm^-3 (HD209 at its 2754 K bottom, hydrocarbons up to 2.4e-5 above vmr 1e-12) [M]; the limit 1e-9 is a regularization ceiling, not a measured rate | no |
 | C31 | `C2H + C -> C3H + H` does not balance hydrogen (SNCHO_photo_network_C3 only) | `thermo/SNCHO_photo_network_C3.txt` row 861 | written `C2H + C -> C3 + H` (Hickson et al. 2016, the row's reference) | the file had no consumer that checks balance | no |
-| C32 | HNO3 NASA-9 file holds three sets (below 200 K, 200-1000 K, 1000-6000 K); the readers take the first two as the T < 1000 / T >= 1000 K fits | `thermo/NASA9/HNO3.txt` | the below-200 K set dropped; `hno3_thermo`, declared | Cp/R at 500 K 19.8 -> 8.67; HNO3 K_eq against FastChem +7.6 dex at 999 K, -0.42 at 3000 K before, within 0.03 dex after (maxichem's end-to-end tests, 2026-11-05); NCHO_full_photo and SNCHO_DMS only; no column rerun | no (the three pinned clones carry the same file) |
+| C32 | HNO3 NASA-9 file holds three sets (below 200 K, 200-1000 K, 1000-6000 K); the readers take the first two as the T < 1000 / T >= 1000 K fits | `thermo/NASA9/HNO3.txt` | the below-200 K set dropped; `hno3_thermo`, declared | Cp/R at 500 K 19.8 -> 8.67; HNO3 K_eq against FastChem +7.6 dex at 999 K, -0.42 at 3000 K before, within 0.03 dex after (maxichem's end-to-end tests); NCHO_full_photo and SNCHO_DMS only; no column rerun | no (the three pinned clones carry the same file) |
 | C29 | Ros2 step control: the error estimate masks on the pre-step ymix only, so a species the step creates escapes it; the clip zeroes every negative, so the negativity test never fires; a retry keeps the rejected ymix; the dt_min force-accept keeps the rejected solve's ymix and the rebalance accepts that composition | `op.py:2949`, `:2459`, `:2524-2531`, `:2515-2520` | `_make_delta_ratio_fn` masks where the old and the pre-clip trial ymix are both < mtol; `_clip_prologue` zeroes every finite negative and counts it in `nega_y` (master's rule; Ros2 undershoots an empty cell by an amount that grows as dt^3 and with the layer density, so no absolute cut fits: K2-18b, "Earth and K2-18b"); `populated_negative` rejects a trial that drives a gas the estimate weighs below zero; -inf and NaN fail `all_nonneg`; only a real accept is a certificate candidate (a held step wrote copies of one state into the window, longdy 0, and certified a column that never stepped, `tests/test_dt_min_frozen.py::test_held_steps_never_certify_a_column`); `ymix_next` / `atom_loss_next` on accept only; force-accept keeps `s.ymix`, and its condensation relax runs over `dt_min`, as master's does (`test_a_held_step_relaxes_condensation_over_dt_min`), so a second force-accept at exactly `dt_min` with no real accept between ends the run (reason 4; `DtMinFrozenError`, or `raise_if_frozen` after an outer jit; `tests/test_dt_min_frozen.py`). Six shipped runs: 0 force-accepts [M]. 16 cold W39b draws at rtol 0.05 and `dt_min` 1e-14: 5 froze, all in stage 2 from its first step; one force-accepted once and recovered; none recovered after two or more [M]. Exact only between refreshes: a photolysis or geometry refresh can change a mid-run trial (none seen frozen mid-run), and dt held just above the floor (h in (1, 2), so adaptive rtol or a failure outside the estimate) never counts and idles to the cap as before. A column holding none of a conserved atom would read a NaN loss, so `MissingAtomError` refuses it at setup unless the atom is in `loss_ex`; a non-finite gas sum stays non-finite in the condensing clip; `_adjoint_core._clip_dead_mask` matches; `tests/test_step_control.py`; silent | a 0-D VULCAN run with these rules froze a 0.66-dex CH4 error (maxichem notes) | no |
 | C33 | a fixed step floor above the step the error estimate accepts on a fast species: once a force-accept keeps the state (C29), a trial failing there can only repeat | `vulcan_cfg.py:135` `dt_min` 1e-14 | `default.yaml` `dt_min` 1e-15; declared in `tools/audit_master_parity.py`; `tests/test_dt_min_frozen.py` | 5 of 16 cold W39b draws froze at rtol 0.05, measured before C30 counted M as a collision partner ("Differences from VULCAN master"); 6 of 6 shipped `.vul` bitwise [M] | no |
 | C35 | molecular-diffusion boundary rows weigh the neighbour cell with the boundary cell's gravity, so the first and last interface fluxes differ between their two sides and the column is not conserved (was P9) | `op.py:1549-1558` and the same rows in `diffdf_settling` and four Jacobian builders | `compute_diff_grav`: `g[1]` in the bottom row's `y[1]` coefficient, `g[-2]` in the top row's `y[nz-2]` coefficient; `test_closed_transport_conserves_the_weighted_column`; the oracle copy through `ORACLE_CODE_DELTAS_REPEATED` | closed trace-H Earth H/N +16% at 1.3e15 s -> -0.3% at 1.6e18 s; shipped columns <= 0.019 dex, gate counts unchanged ("Stage repair and element budget") | no |
@@ -487,7 +492,7 @@ Port defects fixed back to parity, and JAX-only additions
 | C16 | port defect (= P6) | `step_ok` binds `rtol` at import (`op.py:2489,2495`); writes reach only `step_size` (`:3111`) | `_Statics.rtol_accept` | 1058 of 2893 decisions on HD189_vulcan3 |
 | C17 | port defect | bottom pins before delta and clip (`op.py:2945-2953`; `use_fix_H2He` `:2935-2941`) | pins before the rebalance; `test_use_fix_H2He` | 7.7e-3 on HD189 with `{'H2O': 0.5 EQ}` |
 | C18 | port defect | photo-frequency switch waits for `trun_min` / `count_min` (`op.py:1069`, `:819`) | `switch_to_final` gate | HD189 switches after step 121 on both |
-| - | port defects | all-NaN state raises (`op.py:1055`) | `longdy=+inf` (`test_nonfinite_never_converges.py`); clip on post-solve `ymix`; escape term on the Jacobian diagonal | NaN once scored converged |
+| - | port defects | all-NaN state raises (`op.py:1055`) | `longdy=+inf` (`test_nonfinite_never_converges.py`); clip on post-solve `ymix` | NaN once scored converged |
 | C21 | JAX-only | refresh only at `count % update_frq == 0` (`op.py:904`); `stop()` on chemistry (`op.py:1056-1085`) | "Certificate candidate" block + `real_terminate` | see "Certificates" |
 | C22 | JAX-only | none | `OuterLoop.run_jvp` (`_make_runner_jvp`); vulcan-forward `converged_y_jvp` | see "Certificates" |
 | C23 | JAX-only | unweighted per-step loss only (`op.py:2485-2490`) | `budget_ok_next` + `real_terminate`; `test_element_budget_certificate.py`; vulcan-forward seeds `budget_ref`/`budget_err` per theta | see "Stage repair and element budget" |
@@ -689,7 +694,7 @@ only within a block, so on imposed large dt its relative residual blows up where
   / 1e13 / 1e15: +6.1e-5 / -1.3e-3 / -1.7e-3 unrepaired, +5.5e-7 / +5.5e-5 / +5.5e-3 repaired; cost 26.4 -> 26.9 ms per
   step. At dt 1e17 the correction is as singular as the system, hence `DT_MAX_S` 1e15. The float64 step itself is
   unusable well below that (HD189 median species error 5.2e-4 at 1e11, 53 at 1e15); consumers cap their own `dt_max`
-  (shipped Jupiter reaches the 1e15 s cap). A large-dt NaN needs rate x dt above about 5e15; real transport rates sit
+  (shipped Jupiter reaches the 1e15 s cap [M]). A large-dt NaN needs rate x dt above about 5e15; real transport rates sit
   at <= 1e-3 /s, and a NaN trial is rejected [M, an outside review's case].
 - `_tridiagonal_solve` is LAPACK dgtsv's partial pivoting as two rolled scans: `c0 - T_rho` is not diagonally dominant
   (-0.37 by column on HD189) and 0.7% of its sub-diagonal entries have the wrong sign, so an unpivoted sweep can hit a
@@ -702,9 +707,9 @@ only within a block, so on imposed large dt its relative residual blows up where
   only where the reservoir holds under `_REPAIR_TRACE_SHARE` 1e-2 of the layer's element, so a main carrier keeps its
   correction (the hot-bottom columns below). Real leaks sit at >= 1e-7 of the layer, roundoff at <= 1e-10. Stage
   identity after the repair: 1e-13 at dt <= 1e11, up to 1e-11 at the cap, so its bar is 1e-10; a dropped correction
-  leaves its layer's defect (8.2-8.7e-5 at dt 1e11 in an outside review's case).
+  leaves its layer's defect (8.2-8.7e-5 at dt 1e11 in an outside review's case [M]).
 - The repair fixes element totals, not each species equation: the stage's species residual lands on the reservoir
-  (backward error 0.017-0.029 on H2O at dt 1e6, 0.975 on N2H at 1e11, in an outside review's cases; those trials fail
+  (backward error 0.017-0.029 on H2O at dt 1e6, 0.975 on N2H at 1e11, in an outside review's cases [M]; those trials fail
   the error test, estimate 0.26 and 0.30 against 0.2). The projection's roundoff can flip a minority species' tendency
   only with rates 2^55 apart; on real states it moves tendencies by <= 7e-7 relative with no sign flip [M].
 - The repair skips a layer only where a pinned species carries a conserved atom: the electron, pinned in every layer
@@ -787,10 +792,10 @@ only within a block, so on imposed large dt its relative residual blows up where
   `use_botflux`/`v_dep`, `use_fix_sp_bot`, `use_fix_H2He`, the `fix_species` pin, `use_sat_surfaceH2O`,
   `use_condense`: the hydrostatic rebalance scales the gas only and the condensate is clipped at zero; K2-18b without
   its H2O pin at tolerance 1e-2 ends at count_max with O/H drift 1.6e-2, longdy 0.21 from H2O [M, daw, `ddc3be7`]);
-  setup refuses any of them with a finite tolerance, and the shipped Earth and K2-18b set `.inf`; a
+  setup refuses any of them with a finite tolerance, and the shipped Earth, Jupiter and K2-18b set `.inf`; a
   `loss_ex` containing H fails the runner build (H is the reference atom). An open column can fail to certify on
   exchange it is meant to have (measured on Earth, "Earth and K2-18b"; [I] for the external user's K2-18b; the JWST S8
-  pin certified); its step-cap exit names the term and `.inf`. Precedent: KPP's invariant-preserving Rosenbrock, CVODE
+  pin certified), which is why an open column must set `.inf`. Precedent: KPP's invariant-preserving Rosenbrock, CVODE
   projection, Sandu 2001 (doi:10.1006/jcph.2001.6750).
 - The "strong-Kzz top boundary collapse" of W39b domain extensions was this leak in a 3000-3500 K bottom: since 0.6.0
   the 50 bar -> 5e-9 bar column converges in 885 steps, every element within 5.4e-5; pinned upstream hits its 3000-step
@@ -1217,14 +1222,14 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
 - The CLI writes the cfg snapshot and the resolved YAML just before the `.vul`, and the `.vul` goes through a
   `.partial` file renamed over the old one, so a run that ends early or dies in the dump leaves the earlier output whole
   and matched.
-- A config file is complete: it states all 144 keys of `default.yaml`, and `load_config` refuses a file that omits one
+- A config file is complete: it states every key of `default.yaml`, and `load_config` refuses a file that omits one
   (only the three `config._DERIVED` keys may be left out). `default.yaml` is the HD 189733 b case, the template and
   the key list; `HD189.yaml` states the same values.
   `<X>_H` is accepted for any symbol of the composition table. Validation resolves assets
   with `resolve_data_path` (cwd first, then package data), as the run does.
 - `runner_chunk` is the runner's while_loop with `& (accept_count < target)`, target a
   jit argument (`tests/test_save_evolution.py`). The CLI always runs chunked at
-  `print_prog_num`; Ctrl+C opens a shell on
+  `print_prog_num` (its gcd with `live_plot_frq` under `use_live_plot`); Ctrl+C opens a shell on
   `integ.interrupted_runstate`, then exits 130. One loop cannot be interrupted:
   SIGINT reaches Python only when XLA returns.
 
