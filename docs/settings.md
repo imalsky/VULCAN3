@@ -7,7 +7,7 @@ are functions of others and may be left out: `dt_max` (`runtime` times 1e-5, at 
 (10 times `yconv_min`) and `para_anaTP` (`para_warm`). A derived key stated as null is refused.
 A flag (a key whose `default.yaml` value is true or false) also takes 0 or 1, as VULCAN 2's `== True` reads it, and loads as a
 bool; any other value is refused.
-These environment variables are read once in the process, and a bad value is refused. The first three must be set before the
+These environment variables are read once in the process, and a bad value is refused. The first five must be set before the
 first `import vulcan3`; `cli_main` re-execs once to match a config, the Python API does not. When one of them
 replaces a value that the loaded config file names (any config but the packaged `default`, loaded by name), `load_config` logs a WARNING
 naming both values; the run uses the variable's.
@@ -17,6 +17,8 @@ naming both values; the run uses the variable's.
 | `VULCAN3_NETWORK` | path under the package or absolute | the config's `network` | reaction network |
 | `VULCAN3_ATOM_LIST` | comma-separated elements | the config's `atom_list` | elements of the network |
 | `VULCAN3_COM_FILE` | path | the config's `com_file` | composition table |
+| `VULCAN3_ATOM_CONSERVATION` | `1`, `0` | the config's `use_atom_conservation` | atom-conservation projection and stage repair |
+| `VULCAN3_ATOM_RESERVOIRS` | `H:H2,O:H2O,...` | the config's `atom_reservoirs` | reservoir species per element |
 | `VULCAN3_SOLVER` | `fast`, `ffi`, `reference` | `fast` | block solve, read when `jax_step` first loads. `ffi` is the kernel, `reference` the plain pair |
 | `VULCAN3_CHEM_RHS` | `codegen`, `grouped` | `codegen` | chemistry RHS |
 | `VULCAN3_BT_BUFFERS` | `1`, `2` | per call | the CUDA solve's one- or two-buffer choice, read once by the kernel library |
@@ -35,6 +37,18 @@ only with `use_topflux`). The flux `-Dzz y (1/Hp - m g / (N_A k_B T))` of the to
 on every accepted step; its loss rate goes on the matrix diagonal of every transport scheme, so a strong escape cannot
 drive the top cell negative. Escape opens the column: a non-empty list needs `element_budget_tol: .inf`. No shipped
 config lists a species (notes "Parity ledger", C38).
+
+`use_atom_conservation` (on in every shipped config, not in VULCAN 2) projects the chemistry RHS and Jacobian so every
+reaction conserves each `atom_list` element, and repairs each Ros2 stage so its element change matches transport and the
+boundary fluxes. Both put the numerical residual on the element's reservoir species in `atom_reservoirs` (element to
+species; every shipped config: `{H: H2, O: H2O, C: CO, N: N2, S: H2S}`, the main carriers of an H2 atmosphere). Pick the
+main carrier of each element, such as CO2 for C in an Earth-like atmosphere: an oversized correction on a reservoir
+holding under 1 % of its element in a layer is dropped. Refused at load: an `atom_list` element with no entry, a species
+outside the network or one that does not carry its element, and a choice whose count matrix is singular (one species named
+for two elements). Entries outside `atom_list` are unused. Both keys are import-frozen, as `atom_list`, so every lane of a
+batch shares them. Switching it off gives VULCAN 2's step; a closed column then drifts in its element totals, which the
+element-budget term of the certificate still judges. Either key changes results (notes "Stage repair and element
+budget").
 
 `use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
 `live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio

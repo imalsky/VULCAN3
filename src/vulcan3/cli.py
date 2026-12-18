@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import jax
 
 from . import _settings, legacy_io, op_jax, outer_loop
-from .config import _FROZEN_ENV, dump_config, load_config
+from .config import _FROZEN_ENV, dump_config, frozen_env_text, load_config
 from .state import TERM_CONVERGED, TERM_NONFINITE, TERM_RUNTIME, TERM_STEP_COUNT, RunState, _frozen_mismatch
 
 if TYPE_CHECKING:
@@ -39,19 +39,16 @@ def _frozen_knob_mismatch(cfg: Config) -> dict[str, str]:
     knob the caller overrode explicitly matches the frozen value and never
     appears here.
     """
-    return {
-        _FROZEN_ENV[knob]: (",".join(str(a) for a in cfg.atom_list) if knob == "atom_list" else str(getattr(cfg, knob)))
-        for knob in _frozen_mismatch(cfg)
-    }
+    return {_FROZEN_ENV[knob]: frozen_env_text(knob, getattr(cfg, knob)) for knob in _frozen_mismatch(cfg)}
 
 
 def _relaunch_for_frozen_knobs(cfg: Config, config_ref: str) -> None:
     """Re-exec with ``$VULCAN3_*`` set when the config needs a different network.
 
-    ``network`` / ``atom_list`` / ``com_file`` are read once at the first
-    ``import vulcan3`` -- the parsed network, the composition tables, and the
-    codegen RHS are all built from them -- so a config naming a different
-    network cannot be honored in this process. Re-exec once with the variables
+    The ``config._FROZEN_ENV`` knobs (``network``, ``atom_list``, ``com_file``, ``use_atom_conservation``,
+    ``atom_reservoirs``) are read once at the first ``import vulcan3`` -- the parsed network, the composition and
+    reservoir tables, and the codegen RHS are all built from them -- so a config naming different values cannot be
+    honored in this process. Re-exec once with the variables
     set instead of making the caller prefix them onto every command, so
     ``vulcan3 --config W39b`` works on its own.
 

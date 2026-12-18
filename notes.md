@@ -163,15 +163,16 @@ Integrator
   vm_branch hard-codes (`op.py:1108`). Reason: after the upwind phase converges the central phase needs about
   4500-4700 steps to certify ("Certificates", Hybrid), so at 2000 the preset ended uncertified whenever the flip
   came early (4047-4660 steps, longdy 0.58-1.0); vm_branch itself ends uncertified. The other configs keep 2000.
-- Atom-conservation projection of the chemistry RHS and Jacobian onto fixed
-  reservoirs (H2, H2O, CO, N2, H2S): `jax_step._project_chem_rhs` /
-  `chem.chem_jac_projected` (tables `jax_step._CHEM_JAC_PROJECTION`); on
-  whenever the network carries the reservoirs (every shipped config). Reason: XLA
+- Atom-conservation projection of the chemistry RHS and Jacobian onto the
+  `atom_reservoirs` species (every shipped config: H2, H2O, CO, N2, H2S):
+  `jax_step._project_chem_rhs` / `chem.chem_jac_projected` (tables
+  `jax_step._CHEM_JAC_PROJECTION`); switched by `use_atom_conservation`, on in
+  every shipped config. Reason: XLA
   FMA reordering leaves a per-layer atom residual (~5e-13 per step). Effect:
   HD189 median difference to upstream 7.3e-6 with it, 3.9e-4 without. From
   ccc40f7; provenance not recorded.
-- Ros2 stage repair C19 (`jax_step._repair_stage`, `jax_step.py:226`, called at
-  :720, :738; no knob) and `config.DT_MAX_S` 1e15 (upstream `runtime*1e-5` =
+- Ros2 stage repair C19 (`jax_step._repair_stage`; switched with the projection
+  by `use_atom_conservation`) and `config.DT_MAX_S` 1e15 (upstream `runtime*1e-5` =
   1e17). Reason: stage vectors leak element content at large dt; pinned upstream
   fails the same column (S +32%). From later, unaudited commits.
 - Retry cap with force-accept (`batch_max_retries` 110, C11): inert and refused otherwise; a second force-accept at

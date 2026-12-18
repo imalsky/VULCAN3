@@ -644,11 +644,22 @@ def _frozen_mismatch(cfg: Config) -> dict[str, tuple]:
 
     loaded: dict[str, str | Path] = {"network": chem_funs.NETWORK.network_path, "com_file": _composition.COM_FILE_PATH}
     out: dict[str, tuple] = {}
+    # Only the entries of the requested atom_list build tables, so only those count as a change.
+    reservoirs = cfg.atom_reservoirs if isinstance(cfg.atom_reservoirs, dict) else {}
+    imported: dict[str, object] = {
+        "atom_list": list(_jax_step.IMPORT_ATOM_LIST),
+        "use_atom_conservation": _jax_step.IMPORT_ATOM_CONSERVATION,
+        "atom_reservoirs": {a: _jax_step.IMPORT_ATOM_RESERVOIRS.get(a) for a in cfg.atom_list},
+    }
+    requested: dict[str, object] = {
+        "atom_list": list(cfg.atom_list),
+        "use_atom_conservation": bool(cfg.use_atom_conservation),
+        "atom_reservoirs": {a: reservoirs.get(a) for a in cfg.atom_list},
+    }
     for knob in _FROZEN_ENV:
-        if knob == "atom_list":
-            want_atoms, have_atoms = list(cfg.atom_list), list(_jax_step.IMPORT_ATOM_LIST)
-            if want_atoms != have_atoms:
-                out[knob] = (want_atoms, have_atoms)
+        if knob in imported:
+            if requested[knob] != imported[knob]:
+                out[knob] = (requested[knob], imported[knob])
         else:
             want = str(Path(resolve_data_path(getattr(cfg, knob))).resolve())
             have = str(Path(loaded[knob]).resolve())
@@ -658,7 +669,7 @@ def _frozen_mismatch(cfg: Config) -> dict[str, tuple]:
 
 
 def _assert_frozen_knobs_match_import(cfg: Config) -> None:
-    """Fail fast if `cfg` requests another network, com_file or atom_list.
+    """Fail fast if `cfg` requests another network, com_file, atom_list or atom-conservation setting.
 
     It must match the import-frozen one (`_frozen_mismatch`). ``make_config(...)`` cannot change them
     in-process, and running on would mix the import-time tables with cfg-time accounting.

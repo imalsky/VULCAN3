@@ -29,7 +29,16 @@ if TYPE_CHECKING:
 
     from .config import Config
 
-__all__ = ["IMPORT_ATOM_LIST", "AtmStatic", "DiffGrav", "compute_diff_grav", "jax_ros2_step", "make_atm_static"]
+__all__ = [
+    "IMPORT_ATOM_CONSERVATION",
+    "IMPORT_ATOM_LIST",
+    "IMPORT_ATOM_RESERVOIRS",
+    "AtmStatic",
+    "DiffGrav",
+    "compute_diff_grav",
+    "jax_ros2_step",
+    "make_atm_static",
+]
 
 _SOLVER = _settings.solver()  # import-frozen
 if _SOLVER == "reference":
@@ -45,46 +54,28 @@ else:  # see solver_fast.py
 
 _CFG = default_config()
 
-# (atom, reservoir) pairs for the atom-conservation projection: each atom's
-# per-layer production residual is distributed onto its abundant reservoir
-# carrier. Only pairs the active network supports are used (C-H-N-O networks
-# conserve H/O/C/N; SNCHO adds S via H2S). One reservoir per atom keeps the
-# reservoir count matrix square, so one linear solve zeros every atom residual
-# at once, including the H that H2S also carries. Each is its element's main
-# carrier in an H2-dominated column; where a carrier is a trace, the stage
-# repair drops a correction over `_REPAIR_MAX_CELL_FRAC` of it and the
-# element-budget term sees what is left. Fixed: the tables are built at import.
-_ATOM_RESERVOIRS = (
-    ("H", "H2"),
-    ("O", "H2O"),
-    ("C", "CO"),
-    ("N", "N2"),
-    ("S", "H2S"),
-)
 
-
+# The atom-conservation projection and the stage repair put each element's numerical residual on one fixed reservoir
+# species, the config's `atom_reservoirs` (one per element keeps the reservoir count matrix square, so one linear solve
+# zeros every atom residual at once, including the H that H2O also carries). `use_atom_conservation: false` switches
+# both off. Both are import-frozen: the tables below are built once, at import, so every lane of a batch shares them.
 def _build_chem_projection_tables() -> tuple[bool, jnp.ndarray, jnp.ndarray, jnp.ndarray]:
     """Build static reservoir-projection tables for chemistry conservation.
 
-    Conserves every atom in ``cfg.atom_list`` that has a composition column and
-    a tracked reservoir species, so SNCHO also conserves S. ``reservoir_counts`` is invertible for
-    every atom subset: the C, N and S columns each have a single nonzero entry,
-    so the solve always reduces to the invertible H/O block.
+    Conserves every atom in ``cfg.atom_list`` on its ``cfg.atom_reservoirs`` species; ``_composition.reservoir_errors``
+    refuses a mapping whose count matrix is singular. Off when ``cfg.use_atom_conservation`` is false.
     """
-    compo_names: tuple[str, ...] = _composition.compo.dtype.names  # type: ignore[assignment]  # a structured array has names
-    cfg_atoms = _CFG.atom_list
-    pairs = tuple(
-        (atom, reservoir)
-        for atom, reservoir in _ATOM_RESERVOIRS
-        if atom in cfg_atoms and atom in compo_names and reservoir in _spec_list
-    )
-    if not pairs:
+    if not _CFG.use_atom_conservation:
         return (
             False,
             jnp.zeros((len(_spec_list), 0), dtype=jnp.float64),
             jnp.zeros((0,), dtype=jnp.int32),
             jnp.zeros((0, 0), dtype=jnp.float64),
         )
+    errors = _composition.reservoir_errors(_CFG.atom_reservoirs, list(_CFG.atom_list))
+    if errors:
+        raise ValueError("Import-time atom_reservoirs refused: " + " ".join(errors))
+    pairs = tuple((atom, _CFG.atom_reservoirs[atom]) for atom in _CFG.atom_list)
 
     project_atoms = tuple(atom for atom, _ in pairs)
     reservoir_species = tuple(reservoir for _, reservoir in pairs)
@@ -130,6 +121,8 @@ _CHEM_CARRIES_ATOM = jnp.any(_CHEM_ATOM_COUNTS != 0.0, axis=1)
 # are module constants). state._assert_frozen_knobs_match_import fails fast
 # if a later make_config passes a different atom_list.
 IMPORT_ATOM_LIST = tuple(_CFG.atom_list)
+IMPORT_ATOM_CONSERVATION = bool(_CFG.use_atom_conservation)
+IMPORT_ATOM_RESERVOIRS = dict(_CFG.atom_reservoirs)
 
 
 def _project_chem_rhs(rhs: jnp.ndarray) -> jnp.ndarray:

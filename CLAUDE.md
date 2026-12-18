@@ -96,10 +96,10 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
   reverse mode through `ffi` is refused (its solve has no transpose). Forward mode uses the matrix-free stage operator
   (`jax_ros2_step(matrix_free=True)`); a reverse-mode caller passes `matrix_free=False`, as `steady_state_grad` does.
   `VULCAN3_CHEM_RHS=grouped` stays opt-in until it is bitwise in full CPU runs too (notes "Efficiency program").
-- The atom-conservation projection and the Ros2 stage repair (`jax_step._repair_stage`) are default-on, not in
-  VULCAN 2.0, and change the solution. `config.REPAIR_ABS_FLOOR`, `jax_step._DEFECT_FLOOR`,
-  `jax_step._REPAIR_MAX_CELL_FRAC` and `jax_step._REPAIR_TRACE_SHARE` are re-baseline knobs, not tuning ones; a
-  relative floor or a dt gate is the wrong tool. `dt_max` is capped at `config.DT_MAX_S`; a larger value raises
+- The atom-conservation projection and the Ros2 stage repair (`jax_step._repair_stage`) are on in every shipped
+  config (`use_atom_conservation`), not in VULCAN 2.0, and change the solution. `atom_reservoirs`,
+  `config.REPAIR_ABS_FLOOR`, `jax_step._DEFECT_FLOOR`, `jax_step._REPAIR_MAX_CELL_FRAC` and
+  `jax_step._REPAIR_TRACE_SHARE` are re-baseline knobs, not tuning ones; a relative floor or a dt gate is the wrong tool. `dt_max` is capped at `config.DT_MAX_S`; a larger value raises
   (notes "Stage repair and element budget").
 - Benchmark a solver change on real blocks from `output/*.vul`, at the run's dt and at `dt_max=1e11`, never on synthetic
   ones; benchmark retrieval throughput at the production shape under `jvp` (notes "Solver conditioning", "Efficiency
@@ -151,9 +151,9 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 - Setup never writes a config knob (`state._cfg_overlay` discards the write). The runner builds any setting derived in
   setup, as `build_statics` builds the `use_sat_surfaceH2O` bottom pin from `sat_mix` (notes "Code contracts
   not obvious from the modules").
-- Import-frozen knobs (`config._FROZEN_ENV`: `network`, `com_file`, `atom_list`) and `$VULCAN3_SOLVER` /
-  `$VULCAN3_CHEM_RHS` are set in the environment before the first import; the CLI re-execs once to match a config, the
-  Python API does not.
+- Import-frozen knobs (`config._FROZEN_ENV`: `network`, `com_file`, `atom_list`, `use_atom_conservation`,
+  `atom_reservoirs`) and `$VULCAN3_SOLVER` / `$VULCAN3_CHEM_RHS` are set in the environment before the first import;
+  the CLI re-execs once to match a config, the Python API does not. A batch cannot vary them lane to lane.
 - `OuterLoop.run_batch` (freeze-on-done) and `run_queue` (the same loop refilled from a job queue; tail compaction
   `queue_compact` off by default): per-profile arrays ride the `ProfileVars` carry, never a closure (vmap does not batch
   closure constants). Only T-P may vary across a photo batch; conden config and `pref_indx` are closure-baked.

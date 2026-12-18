@@ -16,6 +16,7 @@ __all__ = [
     "compo_array",
     "compo_row",
     "refuse_unbalanced_rows",
+    "reservoir_errors",
     "species",
     "species_mass",
 ]
@@ -128,3 +129,50 @@ def refuse_unbalanced_rows(net: "_network.Network", counts: np.ndarray, names: t
 refuse_unbalanced_rows(chem_funs.NETWORK, _compo_array_np, atom_list)
 # Molar mass (g/mol) per network species, first table row (`list.index`).
 species_mass = np.array([float(compo["mass"][compo_row.index(sp)]) for sp in species], dtype=np.float64)
+
+
+def reservoir_errors(reservoirs: object, atoms: list[str]) -> list[str]:
+    """Errors for an `atom_reservoirs` mapping that cannot carry the atom-conservation correction.
+
+    Each element of `atoms` needs a reservoir species of the loaded network that contains it, and the reservoirs'
+    element-count matrix must be invertible (one species named for two elements is not). Entries for other elements
+    are unused.
+
+    Parameters
+    ----------
+    reservoirs : object
+        The `atom_reservoirs` setting, expected as a mapping of element symbol to species name.
+    atoms : list of str
+        The run's `atom_list`.
+
+    Returns
+    -------
+    list of str
+        One message per problem, empty when the mapping is usable.
+    """
+    if not isinstance(reservoirs, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in reservoirs.items()
+    ):
+        return [f"atom_reservoirs={reservoirs!r} must map element symbols to species names, as {{H: H2, O: H2O}}."]
+    errors = []
+    for atom in atoms:
+        sp = reservoirs.get(atom)
+        if sp is None:
+            errors.append(
+                f"atom_reservoirs names no reservoir for {atom} (in atom_list): add {atom}: <its main carrier>."
+            )
+        elif sp not in species:
+            errors.append(f"atom_reservoirs {atom}: {sp!r} is not a species of the loaded network.")
+        elif atom not in atom_list or _compo_array_np[species.index(sp), atom_list.index(atom)] == 0.0:
+            errors.append(f"atom_reservoirs {atom}: {sp} carries no {atom}.")
+    if errors:
+        return errors
+    counts = np.array(
+        [[_compo_array_np[species.index(reservoirs[r]), atom_list.index(a)] for a in atoms] for r in atoms]
+    )
+    if round(float(np.linalg.det(counts))) == 0:
+        errors.append(
+            f"atom_reservoirs { {a: reservoirs[a] for a in atoms} }: the reservoirs' element counts are singular, "
+            "so the correction has no unique solution; give each element its own main carrier."
+        )
+    return errors

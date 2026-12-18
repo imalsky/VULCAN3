@@ -573,6 +573,11 @@ def validate_runtime_config(cfg: Config) -> None:  # noqa: C901 (one refusal per
             if sp not in species:
                 errors.append(f"use_fix_H2He=True requires {sp!r} in the network; got species list without it.")
 
+    if bool(cfg.use_atom_conservation):
+        from . import composition as _composition  # the import-time tables the reservoirs index
+
+        errors.extend(_composition.reservoir_errors(cfg.atom_reservoirs, list(cfg.atom_list)))
+
     if cfg.ini_mix == "const_mix":
         for sp in cfg.const_mix:
             if sp not in species:

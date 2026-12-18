@@ -14,6 +14,12 @@ atom_list:  # elements in the network, used to check element conservation
 - O
 - C
 - N
+# Atom conservation: the chemistry RHS and Jacobian are projected so every reaction conserves each atom_list element,
+# and each Ros2 stage is repaired so its element change matches transport and the boundary fluxes; both put the
+# numerical residual on the element's reservoir species. Not in VULCAN 2.0, which has neither. Import-frozen, as
+# atom_list. Changing either changes results (docs/settings.md).
+use_atom_conservation: true
+atom_reservoirs: {H: H2, O: H2O, C: CO, N: N2, S: H2S}  # main carriers; entries outside atom_list are unused
 
 # ====== Setting up paths and filenames for the input and output files ======
 network: thermo/NCHO_photo_network.txt  # path to the chemical network file

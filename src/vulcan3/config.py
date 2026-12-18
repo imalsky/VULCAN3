@@ -84,12 +84,14 @@ _FLOAT_RE = re.compile(
 _StrictLoader.add_implicit_resolver("tag:yaml.org,2002:float", _FLOAT_RE, list("-+0123456789."))
 
 # Import-frozen knobs (read at the first `import vulcan3`): each honors an
-# environment override so a non-default network / atom set / composition can be
+# environment override so a non-default network / atom set / composition / conservation setting can be
 # selected before import. `com_file` is overridable for symmetry.
 _FROZEN_ENV = {
     "network": "VULCAN3_NETWORK",
     "atom_list": "VULCAN3_ATOM_LIST",
     "com_file": "VULCAN3_COM_FILE",
+    "use_atom_conservation": "VULCAN3_ATOM_CONSERVATION",
+    "atom_reservoirs": "VULCAN3_ATOM_RESERVOIRS",
 }
 
 _settings.refuse_old_prefix()
@@ -300,10 +302,37 @@ def _read_text(name_or_path: str | os.PathLike) -> str:
     )
 
 
-def _same_frozen_value(key: str, named: Any, selected: Any) -> bool:
-    """Compare a file's import-frozen value with the environment's: a list, or a path as the run resolves it."""
+def frozen_env_text(key: str, value: Any) -> str:
+    """Write an import-frozen knob's value as its ``$VULCAN3_*`` text: `H,O,C`, `H:H2,O:H2O`, `1` / `0` or a path."""
     if key == "atom_list":
-        return list(named) == list(selected)
+        return ",".join(str(a) for a in value)
+    if key == "atom_reservoirs":
+        return ",".join(f"{atom}:{sp}" for atom, sp in value.items())
+    if key == "use_atom_conservation":
+        return "1" if value else "0"
+    return str(value)
+
+
+def _parse_frozen_env(key: str, text: str) -> Any:
+    """Read a ``$VULCAN3_*`` text back into the knob's value (the inverse of `frozen_env_text`)."""
+    if key == "atom_list":
+        return [s for s in text.split(",") if s]
+    if key == "atom_reservoirs":
+        pairs = [item.split(":") for item in text.split(",") if item]
+        if any(len(p) != 2 or not all(p) for p in pairs):
+            raise ValueError(f"${_FROZEN_ENV[key]}={text!r} must read as H:H2,O:H2O,... (element:species pairs).")
+        return {p[0]: p[1] for p in pairs}
+    if key == "use_atom_conservation":
+        if text not in ("0", "1"):
+            raise ValueError(f"${_FROZEN_ENV[key]}={text!r} must be 1 (on) or 0 (off).")
+        return text == "1"
+    return text
+
+
+def _same_frozen_value(key: str, named: Any, selected: Any) -> bool:
+    """Compare a file's import-frozen value with the environment's: a list, mapping or flag, or a path as resolved."""
+    if key in ("atom_list", "atom_reservoirs", "use_atom_conservation"):
+        return bool(named == selected)
     return bool(Path(resolve_data_path(str(named))).resolve() == Path(resolve_data_path(str(selected))).resolve())
 
 
@@ -317,7 +346,7 @@ def _apply_frozen_env(d: dict[str, Any], source: str, *, chosen_by_caller: bool)
         val = _settings.frozen_override(env)
         if val is None:
             continue
-        selected = [s for s in val.split(",") if s] if key == "atom_list" else val
+        selected = _parse_frozen_env(key, val)
         if chosen_by_caller and not _same_frozen_value(key, d[key], selected):
             logger.warning(
                 "%s names %s %r; $%s selects %r, which this process runs.", source, key, d[key], env, selected
