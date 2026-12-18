@@ -79,7 +79,7 @@ def _validate_step_sizes(cfg: Config) -> list[str]:
     if _as_float(cfg.batch_max_retries) != _RETRY_BUDGET:
         errors.append(f"batch_max_retries={cfg.batch_max_retries} must be {_RETRY_BUDGET}.")
     # The first trial takes dttry as it is; the clamp to [dt_min, dt_max] acts only after it, so a larger dttry would
-    # skip the step cap. One below dt_min is a short first step, as in VULCAN 2.
+    # skip the step cap. One below dt_min is a short first step, as in VULCAN 2 (store.py:32, op.py:3119-3120).
     dttry = _as_float(cfg.dttry)
     if math.isfinite(dt_max) and math.isfinite(dttry) and dttry > dt_max:
         errors.append(f"dttry={cfg.dttry!r} (first trial step, s) must not exceed dt_max={dt_max:g}.")

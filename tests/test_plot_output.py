@@ -35,6 +35,7 @@ def test_plot_end_and_evo_write_their_figures(tmp_path):
 @pytest.mark.filterwarnings("ignore:FigureCanvasAgg is non-interactive:UserWarning")
 def test_plot_live_draws_plot_spec_and_saturation(monkeypatch):
     plt = pytest.importorskip("matplotlib.pyplot", reason="the plots need the `plot` extra")
+    plt.switch_backend("Agg")  # headless: plot_live opens a window otherwise
     from vulcan3 import make_config
     from vulcan3.legacy_io import Output, species
 
@@ -52,6 +53,7 @@ def test_plot_live_draws_plot_spec_and_saturation(monkeypatch):
     assert drawn["labels"][:2] == ["H2O", "H2O sat"]
     assert drawn["labels"][2:] == list(cfg.plot_spec[1:])
     assert drawn["title"] == "30 steps and 1.50e+03 s"
+    plt.close("all")
 
 
 @pytest.mark.slow

@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 # IUPAC standard atomic weights (amu); 'e' is the electron mass. The table uses
 # slightly rounded conventions (e.g. O = 16.0), so a 0.12 amu tolerance absorbs
@@ -106,11 +107,13 @@ def test_species_masses_match_atom_counts():
                 break
 
 
-def test_duplicate_with_disagreeing_atom_counts_is_refused(tmp_path):
+@pytest.mark.parametrize(("sp", "atom"), [("HCS", "S"), ("C2H4O", "C")])
+def test_duplicate_with_disagreeing_atom_counts_is_refused(tmp_path, sp, atom):
     """A duplicated species whose rows disagree in an atom count is refused at import, even one kept for its mass.
 
-    The load check and the atom-conservation projection both read the first row, so a second row with other atoms
-    would otherwise load unseen.
+    HCS's rows agree in full; C2H4O is a parity duplicate whose masses may differ but whose atoms may not. The load
+    check and the atom-conservation projection both read the first row, so a second row with other atoms would
+    otherwise load unseen.
     """
     import os
     import subprocess
@@ -119,11 +122,12 @@ def test_duplicate_with_disagreeing_atom_counts_is_refused(tmp_path):
 
     src = Path(__file__).resolve().parents[1] / "src" / "vulcan3" / "thermo" / "all_compose.txt"
     lines = src.read_text().splitlines(keepends=True)
-    hcs = [i for i, line in enumerate(lines) if line.split()[:1] == ["HCS"]]
-    assert len(hcs) == 2, hcs
-    fields = lines[hcs[1]].split()
-    fields[6] = "2"  # the S column of the second HCS row
-    lines[hcs[1]] = " ".join(fields) + "\n"
+    col = lines[0].split().index(atom)
+    rows = [i for i, line in enumerate(lines) if line.split()[:1] == [sp]]
+    assert len(rows) == 2, rows
+    fields = lines[rows[1]].split()
+    fields[col] = str(int(fields[col]) + 1)
+    lines[rows[1]] = " ".join(fields) + "\n"
     table = tmp_path / "all_compose.txt"
     table.write_text("".join(lines))
     env = dict(os.environ, VULCAN3_COM_FILE=str(table), JAX_PLATFORMS="cpu")
@@ -131,4 +135,4 @@ def test_duplicate_with_disagreeing_atom_counts_is_refused(tmp_path):
         [sys.executable, "-c", "import vulcan3.composition"], env=env, capture_output=True, text=True, check=False
     )
     assert res.returncode != 0, res.stdout[-2000:]
-    assert "HCS (rows" in res.stderr, res.stderr[-2000:]
+    assert f"{sp} (lines {rows[0] + 1} and {rows[1] + 1})" in res.stderr, res.stderr[-2000:]

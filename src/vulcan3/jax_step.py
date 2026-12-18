@@ -185,8 +185,8 @@ _DEFECT_FLOOR = 1e-13
 _REPAIR_MAX_CELL_FRAC = 1.0
 
 # A carrier holding at least this share of its element in the layer keeps an over-cap correction: it is a main
-# carrier, and dropping the correction leaks the element (the hot-bottom sulfur gain, H2S at 16-27% of the S). The
-# trace carriers the cap protects hold at most 4.4e-4 (W39b H2S at dt 1e11) (notes "Stage repair and element budget").
+# carrier, and dropping the correction leaks the element (the hot-bottom sulfur gain, H2S at 16-27% of the S; notes
+# "Stage repair and element budget").
 _REPAIR_TRACE_SHARE = 1.0e-2
 
 # Layers per scan iteration of the repair sweep: fewest kernels at an

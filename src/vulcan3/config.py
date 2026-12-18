@@ -146,9 +146,7 @@ _REMOVED_KEYS: dict[str, str] = {
     ),
     "use_allFC_ele": ("the equilibrium seed carries only the network's own elements; remove the key"),
     "wall_clock_max": ("a run ends on the convergence certificate, `count_max` or `runtime`; remove the key"),
-    "use_chunked_runner": (
-        "the CLI always runs in chunks of `print_prog_num` steps; from Python call `integ(rs, chunk=N)`; remove the key"
-    ),
+    "use_chunked_runner": ("the CLI always runs in chunks; from Python call `integ(rs, chunk=N)`; remove the key"),
     "ode_solver": "Ros2 is the only solver; remove the key",
     "use_fix_all_bot": (
         "VULCAN 2 never selects the all-species bottom pin (op.py:3080-3088); "
@@ -228,7 +226,7 @@ def _validate_keys(d: dict[str, Any], source: str) -> list[str]:
     ignored = sorted(k for k in d if k in _IGNORED_KEYS)
     if ignored:
         warnings.warn(
-            f"{source}: ignoring display-only key(s) {ignored}; VULCAN3 has no live flux plot, movie or text output.",
+            f"{source}: ignoring display-only key(s) {ignored}; they do nothing in VULCAN3.",
             stacklevel=3,
         )
     unknown = sorted(k for k in set(d) - _known_config_keys() - _IGNORED_KEYS if not _ELEMENT_RATIO_KEY.fullmatch(k))

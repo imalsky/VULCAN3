@@ -69,11 +69,13 @@ def test_shipped_config_loads_and_resolves(name):
 
     # Derived values are filled by the loader.
     assert cfg.photo_switch_longdy_thresh == cfg.yconv_min * 10.0
-    # No shipped config loosens the column element-budget certificate, except an open column (boundary fluxes or
-    # pins), which has no closed budget to certify and sets it to .inf (CLAUDE.md "Certificates and differentiation").
+    # No shipped config loosens the column element-budget certificate, except an open column (boundary fluxes, escape,
+    # condensation or pins), which has no closed budget to certify and sets it to .inf (CLAUDE.md "Certificates and
+    # differentiation").
     open_column = bool(
         cfg.use_botflux
         or cfg.use_topflux
+        or cfg.diff_esc
         or cfg.use_fix_sp_bot
         or cfg.use_fix_H2He
         or cfg.fix_species

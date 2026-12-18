@@ -58,7 +58,7 @@ def _disagree(a: np.void, b: np.void, sp: str) -> bool:
 
 _seen: dict[str, int] = {}
 _bad = [
-    f"{sp} (rows {_seen[sp] + 1} and {i + 1})"
+    f"{sp} (lines {_seen[sp] + 2} and {i + 2})"
     for i, sp in enumerate(compo_row)
     if _seen.setdefault(sp, i) != i and _disagree(compo[_seen[sp]], compo[i], sp)
 ]
