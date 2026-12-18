@@ -245,7 +245,10 @@ def _master_cfg(master_root: Path, config_name: str, scratch: Path) -> Path:
     lines = [f"{key} = {getattr(cfg, key)!r}" for key in sorted(vars(cfg)) if not key.startswith("_")]
     lines.append(f"gs = {G_grav * float(cfg.Mp) / float(cfg.Rp) ** 2!r}")
     cfg_path = scratch / "vulcan_cfg_W39b_resolved.py"
-    cfg_path.write_text(legacy + "\n# resolved W39b overrides\n" + "\n".join(lines) + "\n")
+    # repr() writes a non-finite float as `inf` / `nan`, which a cfg module cannot evaluate without the names.
+    cfg_path.write_text(
+        "from math import inf, nan\n" + legacy + "\n# resolved W39b overrides\n" + "\n".join(lines) + "\n"
+    )
     for rel in (
         "thermo/SNCHO_photo_network_2025.txt",
         "atm/atm_W39b_evening_TP_Kzz.txt",
