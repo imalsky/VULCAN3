@@ -285,6 +285,11 @@ def _validate_diffusion_flags(cfg: Config) -> list[str]:
             for key in ("use_vm_mol", "use_settling")
             if bool(getattr(cfg, key))
         )
+    if list(cfg.diff_esc) and not bool(cfg.use_moldiff):
+        errors.append(
+            f"diff_esc={list(cfg.diff_esc)} needs use_moldiff=True: the escape flux is -Dzz y (1/Hp - m g/(k T)) at "
+            "the top, and Dzz is zero with molecular diffusion off. Set use_moldiff=True or diff_esc=[]."
+        )
     if bool(cfg.use_hybrid_vm_mol) and not bool(cfg.use_vm_mol):
         errors.append(
             "use_hybrid_vm_mol=True needs use_vm_mol=True: the hybrid scheme switches the upwind velocity, which is "

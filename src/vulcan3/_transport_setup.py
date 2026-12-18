@@ -675,6 +675,11 @@ def read_bc_flux(cfg: Config, species_list: list[str]) -> dict[str, np.ndarray]:
     -------
     dict of str to np.ndarray [ni]
         `top_flux` and `bot_flux` (cm^-2 s^-1), `bot_vdep` (deposition velocity, cm/s) and `bot_fix_sp` (zero).
+
+    Raises
+    ------
+    ValueError
+        If a species has both a top-flux file row and diffusion-limited escape.
     """
     ni = len(species_list)
     out = {
@@ -686,6 +691,11 @@ def read_bc_flux(cfg: Config, species_list: list[str]) -> dict[str, np.ndarray]:
     if bool(cfg.use_topflux):
         logger.info("Using the prescribed constant top flux.")
         for sp, (flux,) in _parse_bc_file(cfg.top_BC_flux_file, 1):
+            if sp in cfg.diff_esc:
+                raise ValueError(
+                    f"{sp} is listed in both top_BC_flux_file={cfg.top_BC_flux_file!r} and diff_esc: the escape flux "
+                    "replaces the file's value after the first step. Remove it from one of them."
+                )
             out["top_flux"][_bc_species_index(sp, species_list, cfg.top_BC_flux_file)] = flux
     if bool(cfg.use_botflux):
         logger.info("Using the prescribed constant bottom flux.")

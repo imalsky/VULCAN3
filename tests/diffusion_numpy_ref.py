@@ -276,7 +276,8 @@ def build_diffusion_coeffs(y: np.ndarray, atm, cfg, mode: str = "auto") -> Diffu
 def apply_diffusion(y: np.ndarray, coeffs: DiffusionCoeffs) -> np.ndarray:
     """Apply the diffusion operator: returns diff[nz, ni] = A*y[j] + B*y[j+1] + C*y[j-1].
 
-    Includes boundary-condition contributions if use_topflux / use_botflux.
+    Includes boundary-condition contributions if use_topflux / use_botflux. Diffusion-limited escape without
+    use_topflux (a declared departure from VULCAN 2) is outside this reference; test_known_answers covers it.
     """
     _nz, _ni = y.shape
     A_total = coeffs.A_eddy[:, None] + coeffs.A_mol  # (nz, ni)

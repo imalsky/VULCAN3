@@ -140,6 +140,8 @@ def test_silently_wrong_values_are_refused(bad):
     # .inf is the budget term's documented off switch.
     off = SimpleNamespace(**{**_VALID, "element_budget_tol": float("inf")})
     assert _validate_numerical_bounds(off) == []
+    # A first trial below dt_min is a short first step, as in VULCAN 2.
+    assert _validate_numerical_bounds(SimpleNamespace(**{**_VALID, "dttry": 1.0e-20})) == []
     assert len(_validate_numerical_bounds(SimpleNamespace(**{**_VALID, **bad}))) == 1
 
 
@@ -152,6 +154,7 @@ def test_silently_wrong_values_are_refused(bad):
         ({"use_moldiff": False, "use_vm_mol": True}, "use_vm_mol=True needs use_moldiff"),
         ({"use_moldiff": False, "use_settling": True}, "use_settling=True needs use_moldiff"),
         ({"use_hybrid_vm_mol": True}, "use_hybrid_vm_mol=True needs use_vm_mol"),
+        ({"use_moldiff": False, "diff_esc": ["H"]}, "diff_esc=['H'] needs use_moldiff"),
     ],
 )
 def test_a_diffusion_option_the_run_would_ignore_is_refused(flags, expect):

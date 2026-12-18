@@ -99,6 +99,33 @@ def test_eddy_transport_is_second_order_on_a_stretched_grid():
     assert orders[-1] > 1.9, (errors, orders)
 
 
+def test_escape_flux_is_outward_and_capped():
+    """The refreshed escape flux is -Dzz y (1/Hp - m g/(N_A k T)) at the top, clipped to [-max_flux, 0]."""
+    from types import SimpleNamespace
+
+    from vulcan3.atm_refresh import update_phi_esc_jax
+
+    kb, navo, t_top, g_top, hp_top = 1.380649e-16, 6.02214076e23, 1000.0, 2000.0, 3.0e7
+    m_neutral = navo * kb * t_top / (g_top * hp_top)  # g/mol whose flux is exactly zero
+    ms = jnp.array([0.1 * m_neutral, 10.0 * m_neutral, 0.1 * m_neutral, 5.0])
+    st = SimpleNamespace(
+        diff_esc_idx=jnp.array([0, 1, 2]),
+        Tco=jnp.array([t_top]),
+        kb=kb,
+        Navo=navo,
+        max_flux=1.0e13,
+        Dzz_top=jnp.full(4, 1.0e9),
+        ms=ms,
+    )
+    y = jnp.array([[1.0e3, 1.0e3, 1.0e12, 1.0]])
+    flux = update_phi_esc_jax(y, jnp.array([g_top]), jnp.array([hp_top]), jnp.array([0.0, 0.0, 0.0, 7.0]), st)
+    light = -1.0e9 * 1.0e3 * (1.0 / hp_top) * (1.0 - 0.1)
+    np.testing.assert_allclose(float(flux[0]), light, rtol=1e-12)  # light: the diffusion-limited formula
+    assert float(flux[1]) == 0.0  # heavier than the mean gas: no inward escape
+    assert float(flux[2]) == -1.0e13  # capped at max_flux
+    assert float(flux[3]) == 7.0  # a species not in diff_esc passes through
+
+
 def test_escape_is_a_first_order_loss_at_the_top():
     """Diffusion-limited escape removes top-layer H at rate v / dzi, with use_topflux off, and never drives it negative.
 

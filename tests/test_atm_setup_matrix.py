@@ -259,12 +259,16 @@ def test_read_bc_flux_use_topflux(tmp_path):
         use_botflux=False,
         use_fix_sp_bot={},
         top_BC_flux_file=str(bc),
+        diff_esc=[],
     )
     out = read_bc_flux(cfg, species_list)
     assert out["top_flux"][1] == 1.5e8
     assert out["top_flux"][2] == 3.7e7
     assert out["top_flux"][0] == 0.0
     assert out["top_flux"][3] == 0.0
+    # A species with both a file flux and diffusion-limited escape is refused: escape would overwrite the file.
+    with pytest.raises(ValueError, match="CH4 is listed in both"):
+        read_bc_flux(SimpleNamespace(**{**vars(cfg), "diff_esc": ["CH4"]}), species_list)
 
 
 def test_read_bc_flux_use_botflux(tmp_path):
