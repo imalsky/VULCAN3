@@ -78,7 +78,7 @@ Rp: 9143826800.0  # planet radius, cm; used to compute gravity
 # planet mass, g; used to compute gravity
 Mp: 5.2864327236450345e+29
 orbit_radius: 0.04828  # planet-star distance, AU
-sl_angle: 1.4486220555555556  # zenith angle of the star, rad (58 deg is the usual dayside average)
+sl_angle: 1.4486220555555556  # zenith angle of the star, rad: 83 deg, the terminator convention of Tsai+ 2023 and upstream's WASP-39b example (a dayside average is 48-58 deg)
 f_diurnal: 1.0  # factor on all photolysis rates for the diurnal average (0.5 for Earth, 1 for tidally locked planets)
 scat_sp:  # bulk gases that contribute to Rayleigh scattering
 - H2
