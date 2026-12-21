@@ -134,3 +134,31 @@ def test_lindemann_with_zero_k_inf_is_the_zero_rate_limit():
 
     with pytest.raises(ValueError, match="same shape"):
         rates_jax.compute_forward_k(net, T, M[:1])
+
+
+def test_an_underflowed_equilibrium_constant_is_refused():
+    """Below about 80 K some K_eq underflow to 0, where k_rev = k_fwd / K has no finite value.
+
+    The traced build marks such a reverse rate NaN, never a silent 0, and the host setup refuses the column.
+    """
+    from types import SimpleNamespace
+
+    from vulcan3 import network as net_mod, rates_jax
+    from vulcan3._paths import resolve_data_path
+    from vulcan3.config import default_config
+    from vulcan3.gibbs import load_nasa9
+
+    cfg = default_config()
+    net = net_mod.parse_network(str(resolve_data_path(cfg.network)))
+    nasa9, _ = load_nasa9(net.species, rates_jax.thermo_dir(cfg.network))
+    T = jnp.asarray([50.0, 1000.0])
+    M = jnp.full(2, 1e18)
+    K = rates_jax.K_eq_array(net, rates_jax.gibbs_sp_vector(nasa9, T), T)
+    assert bool(jnp.any(K[:, 0] == 0.0)), "no K_eq underflows at 50 K: the test needs a colder column"
+    k = rates_jax.fill_reverse_k(net, rates_jax.compute_forward_k(net, T, M), K)
+    assert bool(jnp.any(jnp.isnan(k[:, 0])))
+    assert bool(jnp.all(jnp.isfinite(k[:, 1])))
+
+    atm = SimpleNamespace(Tco=np.asarray(T), M=np.asarray(M))
+    with pytest.raises(ValueError, match="underflow"):
+        rates_jax.setup_var_k(cfg, SimpleNamespace(), atm)

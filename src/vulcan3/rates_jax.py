@@ -381,7 +381,9 @@ def fill_reverse_k(net: Network, k_fwd: jnp.ndarray, K_eq: jnp.ndarray) -> jnp.n
 
     k_partner = k_fwd[partner_j]  # (nr+1, nz)
     K_partner = K_eq[partner_j]
-    k_rev = jnp.where(K_partner > 0, k_partner / jnp.where(K_partner > 0, K_partner, 1.0), 0.0)
+    # K underflows to 0 only below about 80 K (notes "Known bugs, all repos"), where k_fwd / K has no finite value:
+    # NaN makes the column fail loudly, as master's division does (op.py:304), and `setup_var_k` refuses it.
+    k_rev = jnp.where(K_partner > 0, k_partner / jnp.where(K_partner > 0, K_partner, 1.0), jnp.nan)
     return jnp.where(even_rev_m, k_rev, k_fwd)
 
 
@@ -573,6 +575,11 @@ def setup_var_k(cfg: Config, var: types.SimpleNamespace, atm: types.SimpleNamesp
     -------
     Network
         The import-locked network.
+
+    Raises
+    ------
+    ValueError
+        If a reverse rate has no finite value because its K_eq underflows (a column below about 80 K).
     """
     from . import chem_funs
     from .state import _assert_frozen_knobs_match_import
@@ -593,6 +600,14 @@ def setup_var_k(cfg: Config, var: types.SimpleNamespace, atm: types.SimpleNamesp
         ),
         dtype=np.float64,
     )
+    bad = np.argwhere(np.isnan(var.k_arr))
+    if bad.size:
+        i, z = bad[0]
+        raise ValueError(
+            f"{len(bad)} reverse rate(s) have no finite value: K_eq underflows to 0 at T = {float(atm.Tco[z]):.1f} K "
+            f"(first: row {int(i)}, layer {int(z)}). The NASA-9 Gibbs energies give this only below about 80 K; "
+            "raise the column's coldest temperature."
+        )
     return network
 
 
