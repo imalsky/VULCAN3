@@ -361,10 +361,11 @@ Refused or not ported (no physics change)
 - The command exits 1 when a run ends without converging, after saving it (upstream ends normally). The resolved
   config it writes omits a derived key that follows from the others, so an edit to `runtime` or `para_warm` takes effect.
 
-Retrieval per-run settings (vulcan-retrieval's sulfur survey, `runs/survey/survey_base.yaml`, vs master's W39b
-example): fixed rtol 0.2 (master 0.05 adaptive; the WASP-39b v5 runs used 0.05), cap-and-reject at 5000 accepted
-steps (master stops at 1e4-2e4 and saves the unconverged state), dt_max 1e11 (1e17), photolysis every step, keyed to
-ticks, nz 100 over 1e-9..10 bar (master: 150 over 5e-9..50 bar).
+Retrieval per-run settings (vulcan-retrieval's sulfur survey, each planet's `data/survey/<planet>/<planet>_survey.yaml`,
+vs master's W39b example): fixed rtol 0.2 (master 0.05 adaptive; the WASP-39b v5 runs used 0.05), cap-and-reject at
+10000 accepted steps (master stops at 1e4-2e4 and saves the unconverged state), dt_max 1e11 (1e17), photolysis every
+step, keyed to ticks, `update_frq` 1 (100; vulcan-retrieval notes "Pipeline speed"), nz 100 over 1e-8..100 bar
+(master: 150 over 5e-9..50 bar).
 
 Referee verdicts. An outside review (at `93896f6`) and a second referee checked the
 departures above; their numbers are their own [M]. Their measurements are optional.
@@ -557,6 +558,10 @@ ledger" or the named repo's notes.
 - vulcan3, measured unreachable: `K_eq_array` clips only the exp() argument (`rates_jax._EXP_ARG_MAX` 709), not log K;
   the largest delta_n < 0 log K over 100-6000 K is 433.6; NCHO and SNCHO overflow only below 58 K. Fix only if a
   config below ~60 K ships (clip the whole log K, re-run the gates).
+- vulcan3, refused, no shipped effect: K_eq underflows to 0 only below 80 K (every shipped network; smallest K
+  at 100 K is 1e-226) [M, a 50-6000 K sweep at code state 61d49b6; the 50 K case is `test_an_underflowed_equilibrium_constant_is_refused`]; there k_fwd / K has no finite value
+  (master divides, `op.py:304`), so `fill_reverse_k` writes NaN and `setup_var_k` raises. The coldest shipped column
+  is Jupiter's 108.7 K.
 - vulcan3, K2-18b inputs kept as received: the CH3SO NASA-9 file holds another isomer's data (CH3SCH2's did, until
   C36), CH3SCH2 is destroyed only by its own decomposition and the reverses of the rows that form it, and the
   network lacks an O3 formation row and O3 photolysis; the config is a numerics case
@@ -1111,8 +1116,9 @@ clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and
   VULCAN 3, 1.23e7 in vulcan3 and 1.15e7 in vulcan3 with both C29 rules off (3,050 to 19,000 steps each); S4 and S8 set
   longdy in all four. So the stall comes with the set-up, not the port. C29 costs only the start: the codes agree at
   step 50 (t 318 s, dt 62.6 s), then vulcan3 rejects 389 trials for a populated gas going negative in 600 steps
-  (upstream VULCAN 3 none; both upstream codes zero values down to `nega_cut`, -1 cm^-3 here, and reject only below it,
-  VULCAN 2 `op.py:2456`, `:2500`; VULCAN 2 prints no count) and passes the stop between steps 8,000 and 8,500, against
+  (upstream VULCAN 3 none; both upstream codes zero every negative before their rejection test, since the clip zeroes
+  `y < 0` wherever `ymix < mtol` and a negative density has a negative ymix, VULCAN 2 `op.py:2456-2459`, `:2500`;
+  VULCAN 2 prints no count) and passes the stop between steps 8,000 and 8,500, against
   950 (upstream VULCAN 3) and 2,050 (VULCAN 2). With both rules off it reaches 1.2e7 s by step 500 (upstream 5-7e6);
   either rule alone does not.
   Cause at 10x [M, laptop CPU, per-trial trace, before C36]: past the stop S4 at layers 19-23 sets the step error in
