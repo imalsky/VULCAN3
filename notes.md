@@ -1414,6 +1414,10 @@ Fixed numbers: the loose-branch slope threshold (`slope_min_*`) and the photolys
 range warns only. A `$VULCAN3_*` value that replaces what a loaded config file names logs a warning (not at the
 packaged default's load) and is never refused.
 
+- The maintainer decided: the C30 collision limit also caps a termolecular row that has `k0` and no `k_inf`, whose
+  bare `k0 M` master lets grow with M; the cap acts as an implicit `k_inf` of `K_COLL`. It stays: it binds only in
+  deep hot layers near equilibrium, which barely touch the quench levels and the 3-5 um spectrum. Whether a row of
+  this kind binds on the survey grid is not measured.
 - The maintainer decided: `tools/compare_vul.py` exits 1 and names the species when most of its cells above
   `--floor` in REF are at or below it in TEST, because the masked dex alone passed a species that fell from 1e-4 to
   1e-20 with 0 dex over the one cell left (`tests/test_compare_vul.py`). Any single crossing is not refused, so a
