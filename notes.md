@@ -940,6 +940,17 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   (1961 steps; repeats 142.57-143.40 s). Both codes at `9f75015` on `d1ee6bd` inputs [M, `output/timing_k2_2026-12-07/`]:
   vulcan3 148.2 s (1956), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
   VULCAN master", Transport).
+- K2-18b with constant Kzz from 1e8 to 1e12 cm^2/s [M, daw CPU, one core each, `95df486`, `scratch/k2_kzz_sweep/`]. At
+  1 mbar CO goes from 3.8e-3 to 2.1e-2 and HCN from 2.1e-7 to 7.4e-6, CH4 from 4.7e-2 to 2.6e-2, CO2 from 8.0e-4 to
+  1.3e-3, NH3 stays at 8.1-8.3e-4: a stronger Kzz quenches CO and HCN deeper, where it is hotter. As shipped, all five
+  certify (1351, 936, 1515, 1830, 6401 steps), but the 1e10 and 1e11 columns are wrong: they reach 2e13 s and end with
+  61 % and 58 % of the sulfur and 11 % and 18 % of the carbon gone. The stage repair skips every layer with a pinned
+  cell (`_repair_stage`), so once H2O is pinned a long step leaks elements ("Stage repair and element budget"), and
+  `element_budget_tol: .inf` lets the column certify. `dt_max` 1e8 s cures it (S within 0.8 %; 1e7 s gives the same
+  column); the figures above are from capped runs with `drift_tol` 0.01 and at least 1e9 s. Cap `dt_max` on any run
+  that pins a condensable. H2O above the cold trap is not a result at Kzz >= 1e9: it sits 37 to 370 times above
+  saturation, and at 1e9 pinning at 1e6 s instead of 1e5 s raises it tenfold (CH4, CO, CO2, NH3, HCN move under 7 %).
+  At 1e12 the step stays near 3 s while H2O condenses, so that run pins at 2e4 s.
 History of the two cases: an external user reports both converge upstream. Their two YAMLs and the K2-18b network and atm
 file are in hand. The Earth network was not sent: the runs use upstream master's own (`c870b1a`; the pinned vm_branch
 clone's `SNCHO_full_photo_network_2025.txt` differs in 4 rows). Its atm file and six NASA-9 files are in the pinned clones.
