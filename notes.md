@@ -411,6 +411,11 @@ Default NCHO network, 69 species, 872 reactions.
   fractional VMR difference: W39b 1.1e-9, HD189 3.3e-6, HD209 1.4e-4 (upstream
   against itself with one reaction changed: 7e-6). vm_branch vs `HD189_vulcan3`:
   100 steps 3e-9, 200 steps 2.4e-5 (vm_branch itself does not converge there).
+- Atomic N at the top of HD189 [M, `97a26ed`, converged, cells above VMR 1e-10]: against VULCAN 2 with its own N(2D)
+  data the worst cell is N at 1e-8 bar, 1100x higher here. The N(2D) data (C27) is the whole of it: vulcan3 with the
+  old file is within 3.1e-2 of VULCAN 2, VULCAN 2 with the new file within 3.1e-2 of vulcan3, and VULCAN 2 with every
+  oracle correction within 9.1e-5 (median 2.1e-5). The old fit puts K(N -> N(2D)) 1.6e3 (298 K) to 1.5e4 (3000 K) above
+  the Boltzmann value; the new one is on it. The fix moves N, N(2D), NH, NO, N2, CN and C2 by over 10 %, all above 4e-8 bar.
 - Static-vs-dynamic audit: the in-loop refresh (mu, g, Hp/dz/zco/dzi/Hpi, escape
   flux) matches to 4.4e-16 per refresh; statics (Kzz, Dzz, alpha, ms, vz, vs, M,
   Tco, pico, sat tables, cross sections) have no in-loop writer on either side.
