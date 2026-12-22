@@ -113,6 +113,18 @@ Batch sweep [M] (one GH200, `05db2db`, the default `fast` path, HD189 with photo
 `run_batch` call with its compile): 77.6 s at batch 1 and 144.7 s at 256, so 0.013 -> 1.77 profiles/s (137x); every
 lane certifies in 611 steps; peak device memory 26.6 GB at 256.
 
+Mixed-lane batch sweep [M] (one GH200 per job, `61d49b6`, same case; lanes from a 16 x 16 grid of metallicity (C, N, O
+scaled together) and a uniform multiplier on the file Kzz, compile timed apart, loop ticks from `run_queue` at
+`n_lanes = n_jobs`): the cost of one tick is the same for mixed and identical lanes (0.050 s at 1 lane, 0.11 at 2-16,
+0.167 at 256, so 256 lanes cost 3.3x one per tick); compile 44-73 s. A `run_batch` call runs until its slowest lane
+stops, rejected trials included: on Z 0.3-30x, Kzz x0.3-3 with `count_max` 5000 it ran 8577 ticks at 64-256 lanes
+against 641 for identical lanes, and only 28-35% of lane-ticks were accepted steps. The slow lanes are low Kzz and high
+Z: on CPU solo runs Kzz x0.35-0.65 hold dt near 1e3 s (1.1e5 s at x1) and certify after 10,363-19,323 steps on the
+tight branch, x0.3 at 18,081; in a 64-lane refill queue over the same 256 lanes (`count_max` 30000) the 96 lanes at
+Kzz <= x0.65 take a median 15,705 steps, 4 hit the cap, and Z 22-30x at x1-1.2 needs up to 10,016. On Z 0.3-10x, Kzz
+x1-10 every lane of 256 certifies in at most 1141 steps: 1.09 converged profiles/s at 256 with compile, against 1.70
+for identical lanes on the same code (0.64x); the same Kzz range with Z to 30x leaves 2 of 256 lanes at the 5000 cap.
+
 ## Grid resolution
 
 A real VULCAN discretization effect, not a port bug.
