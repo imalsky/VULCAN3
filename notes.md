@@ -10,8 +10,9 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 
 ## Current state
 
-- 0.21.0 (on `main`, not released): 0.20.0 with four breaking changes. A config file states every key (`load_config`
-  refuses one that omits a key, and a derived key set to null); a network needs its `NASA9/` folder beside it;
+- 0.21.0 (on `main`, not released): 0.20.0 with these breaking changes. A config file states every key (`load_config`
+  refuses one that omits a key, and a derived key set to null), the new `use_atom_conservation` and `atom_reservoirs`
+  included; `diff_esc` acts without `use_topflux` (C38); a reverse rate whose K_eq underflows is refused; a network needs its `NASA9/` folder beside it;
   `audit_adjoint_scope` and `runstate_from_store` take the run's config; `kzz_profile_jax` needs the parameters its
   profile reads. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
   `sequestered_frac` in place of `O_sequestered_frac`, the bottom-up equilibrium seed and the C35 boundary rows. 0.19.0
@@ -24,23 +25,27 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
 - Step-count gates (`tests/test_step_count_gates.py`, full tier): HD189 1495, HD209 1206, W39b 1084 on x86-64 and
   on arm64 [M] ("Parity ledger", below table A). HD189_vulcan3 is not in that test: with `hybrid_central_steps` 6000
   (why: "Differences from VULCAN master") it certifies at 6516 steps, longdy 0.059, flip at 2047; 10000 gives the same
-  run bit for bit [M, daw, one core each, `03810b1`].
+  run bit for bit [M, daw, one core each, `03810b1`]. HD209, W39b and HD189_vulcan3 give the same counts at `14cc0de`,
+  and HD189 at `97a26ed` [M, daw, one core each].
 - `oracle.yml` is `workflow_dispatch` only; last green dispatch at `eb13008` (the oracle job 10 min, each step-count job under 14, the three full-tier
   shards 29-53 min) [M]. At `ff73d93` the runner's step counts were HD189 1580 / 1495, HD209 1211 / 1206, W39b 1082 / 1084. At `ae17ec8` the full tier
   with the pinned clone gives 518 passed, 38 skipped on daw (x86-64, CPU) and 519 passed, 37 skipped on arm64 [M]; every
   skip is a GPU or arm64 case on daw and a CUDA case on arm64.
-- Normal tier at `d771ac5`: 718 passed, 105 skipped on daw (x86-64, CPU, six workers, about 4 min), the same before
-  and after the fixture rebuild [M].
+- Normal tier at `14cc0de`: 747 passed, 106 skipped on daw (x86-64, CPU, six workers, about 6 min) [M], two of them
+  in a rerun: with `TMPDIR` inside the repo, the two tests that need a folder with no git checkout fail.
 - Oracle clones (revisions in `tests/science_sources.yaml`, path in the header above) are clean on daw with `core.fileMode false`.
 - Fixtures: the tracked `FIXTURES.json` is the arm64 manifest of a laptop rebuild at the C30 code (each record
   names its commit); its recorded config hashes differ from the current configs (todo.md). daw's `tests/data` is an
   x86-64 rebuild at `d771ac5`, whose recorded config hashes differ from the current configs by the two live-plot keys,
-  the `print_prog_num` comment and HD209's emptied `diff_esc` list (inert there, C38); `--all` and `--verify` use the
+  the two atom-conservation keys, comments, and HD209's emptied `diff_esc` list (inert there, C38); `--all` and `--verify` use the
   gitignored `FIXTURES.x86_64.json` there. Against the previous daw rebuild (`331ed75`) the photo fixtures are bitwise
   equal, and over mixing ratios above 1e-12 the W39b adjoint state moved at most 2.6e-7 dex, the HD209 state 1.3e-5 dex
   (1206 steps) and the HD189 adjoint state 0.065 dex [M]. A manifest record names the run that made that file, so
   `--all` over present files changes no record and checks each. `--verify` and `--all` never compare a record's config
   hashes with the current configs (provenance only).
+- Run folders named below as `scratch/<name>/` or `output/<name>/` and no longer in place are in
+  `scratch/_archive/scratch_archive.tar.zst` on daw (`archive_manifest.txt` beside it lists the files), or were on the
+  laptop.
 
 ## Cleanup proofs
 
@@ -407,9 +412,10 @@ Default NCHO network, 69 species, 872 reactions.
 | block-Thomas: small case vs `np.linalg.solve` / VULCAN shape vs LAPACK banded (`_oracles.banded_solve`) / one Ros2 step | 1.8e-14 / 1.8e-15 [M] / 1.6e-9 | `test_block_thomas`, `test_ros2_step` |
 | photo tau / flux / J | 7e-16 / 1.2e-11 / 6.8e-12 | `test_photo` |
 
-- Matched steps: 20 steps 3e-9 over every cell, 200 steps 9e-8. Converged median
-  fractional VMR difference: W39b 1.1e-9, HD189 3.3e-6, HD209 1.4e-4 (upstream
-  against itself with one reaction changed: 7e-6). vm_branch vs `HD189_vulcan3`:
+- Matched steps: 20 steps 3e-9 over every cell, 200 steps 9e-8. Converged median fractional VMR difference [M, 0.18.0,
+  matched inputs, W39b on the archived 2021 sulfur network, `output/exogibbs_paper_regen/compare.csv`]: each code on its
+  own seed HD189 2.6e-5, HD209 2.7e-4, W39b 1.9e-4 (worst cell above VMR 1e-10: 1.1e-3, 1.4e-3, 1.1e-3); both on one
+  ExoGibbs seed 1.5e-5, 2.4e-4, 6.8e-11. vm_branch vs `HD189_vulcan3`:
   100 steps 3e-9, 200 steps 2.4e-5 (vm_branch itself does not converge there).
 - Atomic N at the top of HD189 [M, `97a26ed`, converged, cells above VMR 1e-10]: against VULCAN 2 with its own N(2D)
   data the worst cell is N at 1e-8 bar, 1100x higher here. The N(2D) data (C27) is the whole of it: vulcan3 with the
@@ -919,15 +925,18 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
 
 ## Earth and K2-18b
 
-- Shipped [M, daw CPU, one core, the commit's tree]: `vulcan3 -c Earth` certifies in 11216 steps (t 1.43e11 s, longdy
-  0.100, 537 s), the timed runs' count; `vulcan3 -c K2-18b` in 1961 (t 7.23e9 s, longdy 0.0255, 142 s with compile; 1876 since the CH3SCH2 + M
-  correction, `a9b238d`; 1956 since the CH3SCH2 thermo file, C36: t 7.16e9 s, longdy 0.0186 [M, laptop CPU]).
+- Shipped [M, daw CPU, one core, `14cc0de`]: `vulcan3 -c Earth` certifies in 11156 steps (t 1.49e11 s, longdy 0.100),
+  `vulcan3 -c K2-18b` in 1956 (t 7.16e9 s, longdy 0.0187) and `vulcan3 -c Jupiter` in 7246 (t 2.35e17 s, longdy 0.098).
+  Other counts below belong to the code state they name: Earth was 11216 before C35, and K2-18b 1961 before the
+  CH3SCH2 + M correction (`a9b238d`) and 1876 before the CH3SCH2 thermo file (C36).
   `Earth.yaml` is VULCAN 2's example with O2 pinned at 0.2 (the cure below), the example's own network, atm and
   NASA-9 files; `K2-18b.yaml` is the external user's case with upwind molecular diffusion (the hybrid central phase
   does not certify in either code, below), its network and atm file as received and the C2H5SH inputs built as
   described below (`tools/c2h5sh_inputs/`). Benchmark timing [M, daw, one core, cpu/wall >= 0.999, median of 3,
   vulcan3 `6698920`, `output/timing_earth_k2_2026-11-18/`]: Earth 581.45 s (11216 steps) against VULCAN 2's 4174.34 s
-  (12482 steps), 7.18x; HD189 66.96 s, as the table's 67.8 s. K2-18b [M, same protocol, vulcan3 `f3e82fd`]: 142.67 s
+  (12482 steps), 7.18x, with the oracle corrections in VULCAN 2; on the paper table's VULCAN 2 code (no
+  collision-limit patch) the same example takes 2530 s (7669 steps, `output/timing_earth_v2table_2026-12-03/`), 4.35x.
+  HD189 66.96 s, as the table's 67.8 s. K2-18b [M, same protocol, vulcan3 `f3e82fd`]: 142.67 s
   (1961 steps; repeats 142.57-143.40 s). Both codes at `9f75015` on `d1ee6bd` inputs [M, `output/timing_k2_2026-12-07/`]:
   vulcan3 148.2 s (1956), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
   VULCAN master", Transport).
@@ -1388,7 +1397,7 @@ Both kept for parity.
   5e-12, 7.6 bar), SO2 1.3e-7, median 2.4e-9; the 0.1 nm grid shifted by 0.06 nm (2.06 against 2) max 1.5e-2 (O_1
   at VMR 9e-12, 1.1e-7 bar), SO2 6.7e-3 at 1.9e-5 bar, median 7.9e-6. Opening the edge moves `bin_min` and so
   realigns the whole grid below 240 nm: the bin phase, not the cut data, carries the change. Both are above W39b's
-  converged median against VULCAN 2 (1.1e-9, "Parity numbers"); HD209 is not measured. The 2 nm edge stays (the
+  converged median against VULCAN 2 from one seed (6.8e-11, "Parity numbers"); HD209 is not measured. The 2 nm edge stays (the
   maintainer's decision): it is VULCAN 2's value, and the data it cuts moves the column less than the realignment.
 
 ### Decided by the maintainer, not to be re-opened
