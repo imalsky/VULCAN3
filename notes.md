@@ -15,7 +15,7 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
   included; `diff_esc` acts without `use_topflux` (C38); a reverse rate whose K_eq underflows is refused; a network needs its `NASA9/` folder beside it;
   `audit_adjoint_scope` and `runstate_from_store` take the run's config; `kzz_profile_jax` needs the parameters its
   profile reads. Layers with a pinned species are repaired, and the element budget judges columns with pins or
-  condensation ("Stage repair and element budget"); this moves K2-18b and Jupiter. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
+  condensation ("Stage repair and element budget"); this moves K2-18b and Jupiter. Surface pins are held inside the step (C39), which moves Earth. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
   `sequestered_frac` in place of `O_sequestered_frac`, the bottom-up equilibrium seed and the C35 boundary rows. 0.19.0
   (`32c6a95`, tag `v0.19.0`): the public names the consumers import, the step-control and electron-balance fixes and
   the open-column refusal. Tags `v0.17.0`, `v0.18.0` (`760d96c`, the rename plus the W39b baseline merge),
@@ -232,6 +232,10 @@ Transport
   scheme, outward only and capped at `max_flux` ("Parity ledger"). Upstream adds the flux to the RHS only under
   `use_topflux` (`op.py:1487-1490`) and its Jacobian entry in three of its seven builders, without `1/dzi`
   (`op.py:2106`, `:2226`, `:2430`). Escape needs `use_moldiff`, refuses a species also in the top-flux file, and opens the budget.
+- Surface pins C39 (`_loop_body._held_cells`): the cells `use_fix_sp_bot` and `use_fix_H2He` fix are held inside the
+  Ros2 stages, as `fix_species` cells are; upstream only resets them after the step (`op.py:2945-2946`). Reason: at
+  the long dt of a converging run the reset gives a wrong steady state ("Parity ledger"). `Earth.yaml` is the only
+  shipped config with a surface pin.
 - Molecular-diffusion boundary rows C35 (`jax_step.compute_diff_grav`): the bottom row's `y[1]` coefficient takes
   `g[1]` and the top row's `y[nz-2]` coefficient `g[-2]`, as the interior rows weigh each cell with its own gravity;
   upstream uses the boundary cell's gravity for both (`op.py:1549-1558`). Reason: upstream's rows do not conserve the
@@ -493,6 +497,7 @@ A. Upstream errors corrected in the port
 | C35 | molecular-diffusion boundary rows weigh the neighbour cell with the boundary cell's gravity, so the first and last interface fluxes differ between their two sides and the column is not conserved (was P9) | `op.py:1549-1558` and the same rows in `diffdf_settling` and four Jacobian builders | `compute_diff_grav`: `g[1]` in the bottom row's `y[1]` coefficient, `g[-2]` in the top row's `y[nz-2]` coefficient; `test_closed_transport_conserves_the_weighted_column`; the oracle copy through `ORACLE_CODE_DELTAS_REPEATED` | closed trace-H Earth H/N +16% at 1.3e15 s -> -0.3% at 1.6e18 s; shipped columns <= 0.019 dex, gate counts unchanged ("Stage repair and element budget") | no |
 | C36 | CH3SCH2 NASA-9 file holds the ethylthiyl isomer CH3CH2S (the raw Burcat entry `C2H5S ethyl thio radical CH3CH2S*`, Hf298 23.324 kcal/mol; the table has no CH3SCH2 entry) | `thermo/NASA9/CH3SCH2.txt` | rebuilt as a NASA-9 fit of the RMG-database SulfurLibrary table for CH3-S-CH2 (Hf298 33.53 kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K) by `tools/ch3sch2_thermo/make_nasa9_file.py`; `ch3sch2_thermo`, declared | G +9.5 to +8.8 kcal/mol at 200-400 K; K2-18b 1876 -> 1956 steps; the two DMS networks only; sizes in "Earth and K2-18b" | no (the three pinned clones carry the same file) |
 | C38 | diffusion-limited escape: the RHS adds the flux only under `use_topflux` (Earth and HD209 listed escape that did nothing), the upwind Jacobians add `top_flux/y` with no RHS term and too large by `dzi[-1]`, the central ones none, and a heavy species could get an inward flux | `op.py:1487-1490`, `:1686-1689`, `:2102-2107`, `:2426-2431`; refresh `op.py:989-993` | escape applies whenever `diff_esc` is set; `atm_refresh.update_phi_esc_jax` clips the flux to [-max_flux, 0] and runs on every accepted step; `_ros2_stages` puts `top_flux/(y_top dzi)` on the diagonal of every scheme and scales the stage-2 flux by `yk2`; a listed species opens the column (`_validate_open_column`); `test_escape_is_a_first_order_loss_at_the_top`; no oracle case exercises escape (`test_default_master_parity` case 2 dropped its inert H escape) | none shipped: Earth and HD209 now ship `diff_esc: []`, which their inert lists equalled; real escape on either is a science change not made | no |
+| C39 | surface values (`use_fix_sp_bot`, the H2/He pin) are reset after each step only: the implicit solve lets the cell drain, and once dt nears the time transport takes to empty the bottom layer the column above is solved against the drained cell, then certifies | `op.py:2935-2956`; the row's error is dropped there (`delta[0] = 0`) | `_loop_body._held_cells` puts the cells in the step's `fix_mask`, and `_adjoint_core._make_body_map` holds the same cells and pins before the balance, one runner step to round-off; the reset after the step stays; `test_surface_pin_held.py`; the oracle copy is unchanged, since no oracle case pins the surface | shipped Earth 0.003 dex median, 0.15 at most (H2O_l_s in layer 1), 11156 -> 11179 steps; Earth with CH4 and CO fixed at the surface +25% and +42% in their columns ("Earth and K2-18b") [M] | no |
 | L1 | `diffdf_settling_vm` drops the `vm` drift at the bottom interface | `op.py:1845-1848` | consistent; `test_diffusion`; silent | one cell, `use_settling` only | no |
 | L2 | vm_branch setup `vm` rolls a 2-D array without `axis=0` | `vulcan3_vm_branch/build_atm.py:803` | `axis=0`; silent | 5e-10 at step 2 | no |
 | P18 | `sflux-GJ1214.txt` pads 133.75-181.55 nm with 464 zero rows | `atm/stellar_flux/sflux-GJ1214.txt` | upstream's regenerated file, `gj1214_upstream_regenerated`; declared | 0 shipped; regeneration lowers every flux 1.392x | bb9255b1 |
@@ -596,12 +601,6 @@ ledger" or the named repo's notes.
   The gases and the cloud body are not affected ("Earth and K2-18b", the Jupiter entry).
 - vulcan3, the EQ seed below about 225 K: no column method is settled there ("Differences from VULCAN master",
   Inputs and data); layers at 400 K or more are checked against the layer alone.
-- vulcan3, both codes [I for upstream]: a surface value fixed with `use_fix_sp_bot` is reset after each step, not held
-  inside the implicit solve, and the bottom row's error is not counted. Once dt nears the time the surface flux takes
-  to empty the bottom layer, the column above sees a drained cell, and still certifies. Shipped Earth (H2O, CO2, O2
-  fixed): median 0.003 dex, worst 0.032 [M]. Earth with CH4 and CO fixed at the surface instead of their fluxes: columns
-  22 and 36 % low; the same code at `dt_max` 5e5 s returns 1 and 8 % low, against the cells held in the stage mask
-  [M]. No default exoplanet case, retrieval or planner run fixes a surface value.
 - vulcan-forward: the photolysis-cadence switch ignores a profile's `yconv_min` override (timing only).
 - jwst-transit-authority: the mixed-segment bin.
 
@@ -968,8 +967,8 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
 
 ## Earth and K2-18b
 
-- Shipped [M, daw CPU, one core, the pinned-layer repair]: `vulcan3 -c Earth` certifies in 11156 steps (t 1.49e11 s,
-  longdy 0.100, bit for bit as before the repair), `vulcan3 -c K2-18b` in 2927 (t 6.05e9 s, longdy 0.0886) and
+- Shipped [M, daw CPU, one core, the pinned-layer repair]: `vulcan3 -c Earth` certifies in 11179 steps (t 1.51e11 s,
+  longdy 0.100; 11156 before its surface pins were held inside the step, C39), `vulcan3 -c K2-18b` in 2927 (t 6.05e9 s, longdy 0.0886) and
   `vulcan3 -c Jupiter` in 7375 (t 9.10e14 s, longdy 0.0055); before it K2-18b took 1956 and Jupiter 7246. K2-18b's
   stopping slack: run on with `yconv_cri` 1e-3 and `yconv_min` 1e-2 (t 3.6e10 s) it moves by at most 9.5e-3 dex above
   1e-12 (median 4.6e-4). It is 0.24 dex from the 1956-step column at worst; the size of its step error and why it needs
@@ -985,8 +984,14 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   collision-limit patch) the same example takes 2530 s (7669 steps, `output/timing_earth_v2table_2026-12-03/`), 4.35x.
   HD189 66.96 s, as the table's 67.8 s. K2-18b [M, same protocol, vulcan3 `f3e82fd`]: 142.67 s
   (1961 steps; repeats 142.57-143.40 s). Both codes at `9f75015` on `d1ee6bd` inputs [M, `output/timing_k2_2026-12-07/`]:
-  vulcan3 148.2 s (1956), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
+  vulcan3 148.2 s (1956; about 220 s at today's 2927 steps [E]), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
   VULCAN master", Transport).
+- Surface pins held inside the step, C39 [M, daw CPU, one core each, `scratch/surface_pin/`]. Shipped Earth moves by
+  0.003 dex in the median above 1e-12 and by 0.15 at most, in H2O_l_s one layer above the surface; H2O moves by 0.032
+  there. With CH4 (1.8e-6) and CO (1e-7) fixed at the surface in place of their fluxes, the reset alone certifies
+  with columns 20% and 30% below the held ones (12484 steps against 11221). On a linear 30-layer column with diffusion
+  and a loss, the reset gives 0.98, 0.82, 0.30 and 0.004 of the exact column at dt of 1, 10, 100 and 1e4 times the bottom
+  layer's transport time; the held cells give it to 1e-6 at all four.
 - K2-18b with constant Kzz from 1e8 to 1e12 cm^2/s [M, daw CPU, one core each, `95df486`, `scratch/k2_kzz_sweep/`]. At
   1 mbar CO goes from 3.8e-3 to 2.1e-2 and HCN from 2.1e-7 to 7.4e-6, CH4 from 4.7e-2 to 2.6e-2, CO2 from 8.0e-4 to
   1.3e-3, NH3 stays at 8.1-8.3e-4: a stronger Kzz quenches CO and HCN deeper, where it is hotter. These are from runs
@@ -1526,9 +1531,7 @@ packaged default's load) and is never refused.
   config space, whether the `update_frq` refresh cadence costs convergence.
 - The `run_queue` refill defaults (`_QUEUE_REFILL_CHUNK` 8, `_QUEUE_REFILL_EVERY` 100)
   are untuned; the `save_evolution` buffer is sized from the static `count_max`.
-- Pin configs only: `steady_state_grad`'s body map sets the layer-0 pins after the
-  rebalance where the runner pins before it (C17); `make_body_terms` does not
-  dedupe pin indices.
+- Pin configs only: `make_body_terms` does not dedupe pin indices.
 - `analytical_TP_H14`'s `expn` is slow on arrays mixing arguments below and above
   1 (nz 50 `load_TPK` 4:14 on one core); no shipped config uses it.
 - `tools/bench_table1.sh` writes under the system temp dir unless `BENCH_OUT` is set.

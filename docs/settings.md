@@ -60,6 +60,12 @@ Boundary-flux files open every element. With fewer than two closed columns there
 `.inf`, which switches the term off (the shipped Earth and Jupiter). An atmosphere that is mostly steam holds little hydrogen
 outside water, so its budget is noisy there.
 
+`use_fix_sp_bot` (species to mixing ratio) fixes gases in the bottom layer, and `use_fix_H2He` does the same for H2 and He
+at their values once the run passes `hycean_pin_time`. The cells are held inside the implicit step, so the column above
+is solved against them at any step length. VULCAN 2 resets them after each step instead, which leaves the column low once the
+step is longer than the time mixing takes to empty the bottom layer (notes "Parity ledger", C39). The hydrostatic rebalance
+after the step rescales the whole layer, so the value held and saved can sit slightly off the one asked for (0.7 % on Earth).
+
 `use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
 `live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio
 dashed under `use_condense`. It draws between the compiled chunks of a chunked run (the CLI, or `integ(rs, chunk=N)`),

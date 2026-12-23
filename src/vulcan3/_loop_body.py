@@ -103,29 +103,33 @@ def _photo_update(
     return s
 
 
+def _held_cells(statics: _Statics, s: JaxIntegState) -> jnp.ndarray | None:
+    """Mark the `[nz, ni]` cells whose density the step must not change; None when the config pins nothing."""
+    masks = []
+    if statics.use_fix_species:
+        masks.append(s.fix_mask)
+    if statics.use_ion:
+        # Master pins the electron rows inside both Ros2 stages (op.py:2908-2911, 2925-2926); 'e' is then recomputed by
+        # the charge balance in `_trial`.
+        masks.append(jnp.zeros_like(s.fix_mask).at[:, statics.e_idx].set(True))
+    # A surface pin is a boundary value, so the implicit solve holds it. Master only resets it after the step
+    # (op.py:2945-2946): once dt nears the time transport takes to empty the bottom layer, the column above is solved
+    # against a drained cell (notes "Parity ledger", C39).
+    if statics.use_fix_sp_bot:
+        masks.append(jnp.zeros_like(s.fix_mask).at[0, statics.fix_sp_bot_idx].set(True))
+    if statics.use_fix_H2He:
+        pinned = s.h2he_pinned | (s.t > jnp.float64(statics.hycean_pin_time))
+        masks.append(jnp.zeros_like(s.fix_mask).at[0, jnp.array([statics.h2_idx, statics.he_idx])].set(pinned))
+    return functools.reduce(jnp.logical_or, masks) if masks else None
+
+
 def _ros2_solve(
     env: RunnerEnv, s: JaxIntegState, atm_step: AtmStatic, matrix_free: bool
 ) -> tuple[jnp.ndarray, jnp.ndarray]:
-    """Run the Ros2 step with the row pins the config asks for; return `(sol, delta_arr)`."""
-    statics, net = env.statics, env.net
-    # use_ion: master pins the electron rows inside both Ros2 stages
-    # (op.py:2908-2911, 2925-2926) so sol[e]=y[e], delta[e]=0; 'e' is then
-    # recomputed by the charge balance in `_trial`. The fix_mask
-    # row-pin implements that; unlike fix_species, the e column
-    # must not be overwritten with fix_y (the pinned step already returns
-    # sol[e] == y[e]).
-    step_mask = None
-    if statics.use_ion:
-        e_mask = jnp.zeros_like(s.fix_mask).at[:, statics.e_idx].set(True)
-        step_mask = (s.fix_mask | e_mask) if statics.use_fix_species else e_mask
-    elif statics.use_fix_species:
-        step_mask = s.fix_mask
-    sol, delta_arr = jax_ros2_step(s.y, s.k_arr, s.dt, atm_step, net, fix_mask=step_mask, matrix_free=matrix_free)
-    if statics.use_ion:
-        delta_arr = jnp.where(step_mask, 0.0, delta_arr)  # type: ignore[arg-type]  # set whenever use_ion
-    elif statics.use_fix_species:
-        delta_arr = jnp.where(s.fix_mask, 0.0, delta_arr)
-    return sol, delta_arr
+    """Run the Ros2 step with the held cells the config asks for; return `(sol, delta_arr)`."""
+    held = _held_cells(env.statics, s)
+    sol, delta_arr = jax_ros2_step(s.y, s.k_arr, s.dt, atm_step, env.net, fix_mask=held, matrix_free=matrix_free)
+    return sol, delta_arr if held is None else jnp.where(held, 0.0, delta_arr)
 
 
 def _bottom_pins(

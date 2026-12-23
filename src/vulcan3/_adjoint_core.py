@@ -171,9 +171,8 @@ class BodyTerms(NamedTuple):
     switch the hydrostatic rebalance to the runner's gas-only-denominator,
     non-gas-passthrough form. `fix_mask`/`fix_y` reproduce the fix_species
     regime (pinned rows become constants of the map). `bot_idx`/`bot_val` are
-    the layer-0 Dirichlet pins, applied after the balance; the runner sets
-    `use_fix_sp_bot` and the H2/He pin on the step output, before the clip and
-    the balance.
+    the layer-0 Dirichlet pins, held inside the step like `fix_mask` and set
+    on its output before the balance, as the runner does.
     """
 
     conden_static: CondenStatic | None = None
@@ -238,8 +237,8 @@ def _make_body_map(
             return M_c * sol / jnp.sum(sol, axis=1, keepdims=True)
         # Runner composite (body_fn, clip omitted as identity-a.e.): gas-only
         # ymix denominator, relax kernels on the post-step state, partial
-        # balance (non-gas species bypass the rebalance), layer-0 pins (body_fn
-        # sets the fix_sp_bot and H2/He pins before the clip).
+        # balance (non-gas species bypass the rebalance). `step_fn` has set the
+        # layer-0 pins already, as body_fn does.
         gas = t.gas_mask
         if gas is None:
             ymix = sol / jnp.sum(sol, axis=1, keepdims=True)
@@ -253,20 +252,25 @@ def _make_body_map(
         balanced = M_c * ymix
         if t.hydro_partial and gas is not None:
             balanced = jnp.where(gas[None, :], balanced, y2)
-        if t.bot_idx is not None:
-            balanced = balanced.at[0, t.bot_idx].set(t.bot_val)
         return balanced
 
     def step_fn(y: jnp.ndarray, k_use: jnp.ndarray, atm_use: AtmStatic) -> jnp.ndarray:
         # Reverse mode through the step: the dense stage operator
         # (`matrix_free=False`, jax_step._ros2_stages).
-        # fix_species regime: pin inside the step (pinned rows zeroed off the diagonal, RHS zeroed), then overwrite
-        # with the pinned values, so pinned rows are constants of the map (identity rows of I - dG/dy), not singular
-        # pass-throughs.
+        # The runner's pins: held inside the step (pinned rows zeroed off the diagonal, RHS zeroed), then overwritten
+        # with the pinned values, so pinned rows carry no copy of the incoming y (rows of I - dG/dy near the identity),
+        # not singular pass-throughs. A species in both pins keeps its frozen value at the surface.
         sol: jnp.ndarray
-        if t is not None and t.fix_mask is not None:
-            sol, _ = jax_ros2_step(y, k_use, dt64, atm_use, net, fix_mask=t.fix_mask, matrix_free=False)
-            return jnp.where(t.fix_mask, t.fix_y, sol)  # type: ignore[return-value]  # fix_y is set with fix_mask
+        if t is not None and (t.fix_mask is not None or t.bot_idx is not None):
+            held = jnp.zeros(y.shape, dtype=bool) if t.fix_mask is None else t.fix_mask
+            if t.bot_idx is not None:
+                held = held.at[0, t.bot_idx].set(True)
+            sol, _ = jax_ros2_step(y, k_use, dt64, atm_use, net, fix_mask=held, matrix_free=False)
+            if t.bot_idx is not None:
+                sol = sol.at[0, t.bot_idx].set(t.bot_val)
+            if t.fix_mask is not None:
+                sol = jnp.where(t.fix_mask, t.fix_y, sol)  # type: ignore[assignment]  # fix_y is set with fix_mask
+            return sol
         sol, _ = jax_ros2_step(y, k_use, dt64, atm_use, net, matrix_free=False)
         return sol
 

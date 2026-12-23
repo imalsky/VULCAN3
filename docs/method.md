@@ -72,7 +72,8 @@ of a photo-off run, and here they start and stay at 0. Cite
 `jax_step.jax_ros2_step` is the second-order two-stage Rosenbrock step of VULCAN
 ([Verwer et al. 1999](https://doi.org/10.1137/S1064827597326651)), with `gamma = 1 + 1/sqrt(2)`. The Jacobian models
 transport as a diagonal-in-species tridiagonal without the `ysum` coupling, so it is a W-method, not an L-stable
-Rosenbrock method.
+Rosenbrock method. A cell the run fixes (`fix_species`, `use_fix_sp_bot`, `use_fix_H2He`) is held through both stages: its
+row keeps only the diagonal and its right-hand side is zero.
 
 ## Block-tridiagonal solve
 

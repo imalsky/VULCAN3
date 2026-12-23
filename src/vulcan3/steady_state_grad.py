@@ -607,8 +607,7 @@ def make_body_terms(
     if gas_mask is not None and bool(jnp.all(gas_mask)):
         gas_mask = None  # all-gas network: plain renorm denominator
 
-    # --- layer-0 Dirichlet pins (set after the balance here; the runner
-    # sets them before the clip) ---
+    # --- layer-0 Dirichlet pins ---
     n0_bot = s.pv.n_0[0]
     idx_parts = []
     val_parts = []
