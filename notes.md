@@ -595,8 +595,13 @@ ledger" or the named repo's notes.
   The gases and the cloud body are not affected ("Earth and K2-18b", the Jupiter entry).
 - vulcan3, the EQ seed below about 225 K: no column method is settled there ("Differences from VULCAN master",
   Inputs and data); layers at 400 K or more are checked against the layer alone.
-- vulcan-forward: `ckd.overlap` random-overlap jumps at sort crossings (accepted); the photolysis-cadence switch
-  ignores a profile's `yconv_min` override (timing only).
+- vulcan3, both codes [I for upstream]: a surface value fixed with `use_fix_sp_bot` is reset after each step, not held
+  inside the implicit solve, and the bottom row's error is not counted. Once dt nears the time the surface flux takes
+  to empty the bottom layer, the column above sees a drained cell, and still certifies. Shipped Earth (H2O, CO2, O2
+  fixed): median 0.003 dex, worst 0.032 [M]. Earth with CH4 and CO fixed at the surface instead of their fluxes: columns
+  22 and 36 % low; the same code at `dt_max` 5e5 s returns 1 and 8 % low, against the cells held in the stage mask
+  [M]. No default exoplanet case, retrieval or planner run fixes a surface value.
+- vulcan-forward: the photolysis-cadence switch ignores a profile's `yconv_min` override (timing only).
 - jwst-transit-authority: the mixed-segment bin.
 
 ## Operational
@@ -1406,8 +1411,11 @@ Both kept for parity.
   layers). The diffuse streams need their own layer mean, not derived. Maintainer:
   kept for parity; the observable impact is unmeasured, not shown harmless.
 - The >240 nm grid (`dbin2: 2.0`) point-samples ~0.1 nm data: TOA J errors OH
-  +24.8% (HD189), W39b SH +47.6%; at 1e-5..1 bar the worst is NH3 0.6%. `dbin2`
-  0.5 removes ~90% of it for +24% bins. Kept with P19.
+  +24.8% (HD189), W39b SH +47.6%; at 1e-5..1 bar the worst J is NH3 0.6%. `dbin2`
+  0.5 removes ~90% of it for +24% bins. Kept with P19. The column moves more than that J error suggests on the sulfur
+  network [M, a survey WASP-39b case with that survey's star, against a 0.1 nm grid]: TOA J of SH 1.61 times and OH
+  1.46 times the fine grid's (0.62 and 0.64 with the grid shifted by 1 nm); near 2-6 mbar CH4 +1.20, CS2 +1.06 and S2
+  -0.36 dex. At `dbin2` 0.5: SH 1.03, OH 0.97, CH4 +0.21 dex. The effect on a retrieval is not measured.
 - The window `photo_lambda_min` / `photo_lambda_max` (2 / 700 nm, VULCAN 2 `store.py:79-80`). The upper edge binds
   on no shipped case: the photolysis grid ends at 654 nm, the default networks' highest threshold, and opening the
   window to 0.2-1000 nm leaves HD189's grid as it is (2.00-654 nm, 2588 bins). The lower edge binds on HD209 (the grid
