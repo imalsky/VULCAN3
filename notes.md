@@ -984,7 +984,8 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   collision-limit patch) the same example takes 2530 s (7669 steps, `output/timing_earth_v2table_2026-12-03/`), 4.35x.
   HD189 66.96 s, as the table's 67.8 s. K2-18b [M, same protocol, vulcan3 `f3e82fd`]: 142.67 s
   (1961 steps; repeats 142.57-143.40 s). Both codes at `9f75015` on `d1ee6bd` inputs [M, `output/timing_k2_2026-12-07/`]:
-  vulcan3 148.2 s (1956; about 220 s at today's 2927 steps [E]), vm_branch 845 s (1966), 5.7x; 80f75b9 2794 s (7866) on another column ("Differences from
+  vulcan3 148.2 s (1956), vm_branch 845 s (1966), 5.7x. With the pinned layers repaired (`067284d`, same protocol, load 16,
+  repeats 190.0-193.5 s, HD189 control 65.44 s, `output/timing_k2_pinned_repair/`): 193.0 s (2927), 4.4x [M]; 80f75b9 2794 s (7866) on another column ("Differences from
   VULCAN master", Transport).
 - Surface pins held inside the step, C39 [M, daw CPU, one core each, `scratch/surface_pin/`]. Shipped Earth moves by
   0.003 dex in the median above 1e-12 and by 0.15 at most, in H2O_l_s one layer above the surface; H2O moves by 0.032
