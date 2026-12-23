@@ -66,6 +66,12 @@ is solved against them at any step length. VULCAN 2 resets them after each step 
 step is longer than the time mixing takes to empty the bottom layer (notes "Parity ledger", C39). The hydrostatic rebalance
 after the step rescales the whole layer, so the value held and saved can sit slightly off the one asked for (0.7 % on Earth).
 
+Photolysis grid: `dbin1` (0.1 nm) is the bin width below `dbin_12trans` and `dbin2` (2 nm) the width above it. The shipped
+configs end the fine bins at 240 nm, as VULCAN 2 does. With the sulfur networks set `dbin_12trans: 360.0`: SH's lines at
+315-345 nm are narrower than 2 nm, and the 240 nm grid makes its photolysis about 1.5 times too fast on WASP-39b, which
+moves CH4, CS2 and CS by up to 1.4 dex near 3 mbar. It costs 44 % more bins and 10-20 % more time per step
+(notes "Photolysis decisions").
+
 `use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
 `live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio
 dashed under `use_condense`. It draws between the compiled chunks of a chunked run (the CLI, or `integ(rs, chunk=N)`),

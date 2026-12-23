@@ -1443,11 +1443,16 @@ Both kept for parity.
   layers). The diffuse streams need their own layer mean, not derived. Maintainer:
   kept for parity; the observable impact is unmeasured, not shown harmless.
 - The >240 nm grid (`dbin2: 2.0`) point-samples ~0.1 nm data: TOA J errors OH
-  +24.8% (HD189), W39b SH +47.6%; at 1e-5..1 bar the worst J is NH3 0.6%. `dbin2`
-  0.5 removes ~90% of it for +24% bins. Kept with P19. The column moves more than that J error suggests on the sulfur
-  network [M, a survey WASP-39b case with that survey's star, against a 0.1 nm grid]: TOA J of SH 1.61 times and OH
-  1.46 times the fine grid's (0.62 and 0.64 with the grid shifted by 1 nm); near 2-6 mbar CH4 +1.20, CS2 +1.06 and S2
-  -0.36 dex. At `dbin2` 0.5: SH 1.03, OH 0.97, CH4 +0.21 dex. The effect on a retrieval is not measured.
+  +24.8% (HD189), W39b SH +47.6%; at 1e-5..1 bar the worst J is NH3 0.6%. The shipped configs keep it, with P19, as
+  VULCAN 2's grid. On the sulfur network the column moves more than those J errors suggest, through SH's lines at 315-345 nm
+  (averaging SH alone over its bins takes the CH4 error from 1.44 to 0.24 dex; OH alone changes nothing). A survey
+  WASP-39b case against 0.05 nm everywhere, largest change in dex at VMR above 1e-9 and pressures above 1e-5 bar [M]:
+  2 nm above 240 nm CH4 +1.44, CS2 +1.24, CS +0.78, SO -0.55, S2 -0.35, SO2 -0.25, NH3 -0.14, H2S +0.12; `dbin2` 0.5
+  CH4 +0.24, and -0.49 with the grid shifted, so not converged; `dbin_12trans` 330 still +1.52; `dbin_12trans` 360
+  within 0.03 for every species. That is the setting for a sulfur run (`test_photolysis_grid.py`; vulcan-retrieval's survey
+  cases and jwst-transit-authority use it): 3727 bins against 2587, 1.1-1.2 times the time per step on a CPU core and
+  1.18 times the compiled memory per lane. What it leaves in thin rates: HCO 6-9% low, whose lines lie past 360 nm, every
+  other species within 5%. The effect on a retrieval is in vulcan-retrieval notes "Physics assumptions and limitations".
 - The window `photo_lambda_min` / `photo_lambda_max` (2 / 700 nm, VULCAN 2 `store.py:79-80`). The upper edge binds
   on no shipped case: the photolysis grid ends at 654 nm, the default networks' highest threshold, and opening the
   window to 0.2-1000 nm leaves HD189's grid as it is (2.00-654 nm, 2588 bins). The lower edge binds on HD209 (the grid
