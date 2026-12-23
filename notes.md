@@ -14,7 +14,8 @@ name in parentheses is the entry of that name here or in vulcan-retrieval's note
   refuses one that omits a key, and a derived key set to null), the new `use_atom_conservation` and `atom_reservoirs`
   included; `diff_esc` acts without `use_topflux` (C38); a reverse rate whose K_eq underflows is refused; a network needs its `NASA9/` folder beside it;
   `audit_adjoint_scope` and `runstate_from_store` take the run's config; `kzz_profile_jax` needs the parameters its
-  profile reads. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
+  profile reads. Layers with a pinned species are repaired, and the element budget judges columns with pins or
+  condensation ("Stage repair and element budget"); this moves K2-18b and Jupiter. 0.20.0 (`eb13008`, tag `v0.20.0`, on TestPyPI): 0.19.0 plus the seed functions taking the run config,
   `sequestered_frac` in place of `O_sequestered_frac`, the bottom-up equilibrium seed and the C35 boundary rows. 0.19.0
   (`32c6a95`, tag `v0.19.0`): the public names the consumers import, the step-control and electron-balance fixes and
   the open-column refusal. Tags `v0.17.0`, `v0.18.0` (`760d96c`, the rename plus the W39b baseline merge),
@@ -181,7 +182,7 @@ Integrator
   4500-4700 steps to certify ("Certificates", Hybrid), so at 2000 the preset ended uncertified whenever the flip
   came early (4047-4660 steps, longdy 0.58-1.0); vm_branch itself ends uncertified. The other configs keep 2000.
 - Atom-conservation projection of the chemistry RHS and Jacobian onto the
-  `atom_reservoirs` species (every shipped config: H2, H2O, CO, N2, H2S):
+  `atom_reservoirs` species (H2, H2O, CO, N2, H2S; Jupiter: CH4 for C):
   `jax_step._project_chem_rhs` / `chem.chem_jac_projected` (tables
   `jax_step._CHEM_JAC_PROJECTION`); switched by `use_atom_conservation`, on in
   every shipped config. Reason: XLA
@@ -478,7 +479,7 @@ A. Upstream errors corrected in the port
 | C13 | Earth example: `Ar` in `atom_list`, no Ar species | `cfg_examples/vulcan_cfg_Earth.py:6,39` | `runtime_validation` refuses carrier-less elements and non-network `const_mix` keys; silent | 0 shipped | 436cf3c6 |
 | C14 | network id column rewritten by the code, then read back | `make_chem_funs.py:109`, `op.py:243` | positional indexing, `Network.stale_ids`, `legacy_io._warn_stale_reaction_ids`; silent | 5 of 11 vendored networks stale, 3 silently wrong | no |
 | C15b | `make_bins_read_cross` drops a bin when `dbin_12trans` is out of range | `op.py:583-585` | `photo_setup._make_bins` raises; silent | unreachable shipped | no |
-| C19 | Ros2 stage vectors leak element content at large dt (only guard `loss_eps`) | `op.py:2914,2929`; `:2490`; `vulcan_cfg.py:136` | `jax_step._repair_stage` + `config.DT_MAX_S` (a larger `dt_max` raises); cap declared, repair silent | upstream fails the same column (S +32%); gates unchanged | no |
+| C19 | Ros2 stage vectors leak element content at large dt (only guard `loss_eps`) | `op.py:2914,2929`; `:2490`; `vulcan_cfg.py:136` | `jax_step._repair_stage` (layers with pins included, `composition.conserved_combinations`) + `config.DT_MAX_S` (a larger `dt_max` raises); cap declared, repair silent | upstream fails the same column (S +32%); gates unchanged | no |
 | C20 | `OH + CH3 + M` Troe width in ln, not log10 | `op.py:204-205` | `rates_jax._troe_OH_CH3`; both sides via `ORACLE_CODE_DELTAS`; `test_troe_oh_ch3_is_visscher_moses_eq14` | rate 1.19-1.21x at Pr 0.1; max 0.111 ln VMR (HD189 CH4); gates unchanged | no |
 | C25 | low-T reverse rates above the collision limit: NH3 + CH removed; NCO + HCN and S + CN rewritten in the exothermic direction (CN + HNCO 2.50E-11, Tsang 1992; N + CS 3.80E-11 (T/300)^0.5 exp(-1160/T), UMIST RATE22); CH + M and C2H + M first removed, then kept under C30 (removing them moved up to 1.9 dex in hot gas) | NCHO, CHO, SNCHO, TiSNCHO network rows | `low_t_reverse_rates`; declared (`KNOWN_THERMO_DIVERGENCES`, `ORACLE_DATA_DELTAS`) | reverse at 300 K, 1 bar up to 2e5x collision; NH3 + CH alone moves no scored gas in maxichem's 395,114-row 0-D yardstick; on the sulfur survey's nominal columns (cold solves, daw CPU, `ae17ec8`, each rewrite against upstream's row) the N + CS rewrite moves HCN by up to 1.8 dex above 1e-4 bar and the R = 100 transit depth by 0.10 ppm (W39b) and 7.5 ppm at 3.03 um (W107b); the CN + HNCO rewrite moves the depth by at most 0.014 ppm [M] | NH3 + CH only (39f1906) |
 | C26 | (was P8) `HNCO + M -> H + NCO` carries M on the reactant side only | 9 network files; also `SNCHO_full_photo_network.txt` (Earth) and `SNCHO_DMS_photo_network_2025.txt` (K2-18b, with `CH3SCH2 + M -> H2CS + CH3`) | product M added (as a68d7151); declared (`one_sided_m`) | 1.3e-5 / 5.0e-5 / 6.0e-4 ln VMR on the gates (P8's measurement); Earth and K2-18b owed | a68d7151, 6 files; a9b238d |
@@ -520,7 +521,7 @@ Port defects fixed back to parity, and JAX-only additions
 | - | port defects | all-NaN state raises (`op.py:1055`) | `longdy=+inf` (`test_nonfinite_never_converges.py`); clip on post-solve `ymix` | NaN once scored converged |
 | C21 | JAX-only | refresh only at `count % update_frq == 0` (`op.py:904`); `stop()` on chemistry (`op.py:1056-1085`) | "Certificate candidate" block + `real_terminate` | see "Certificates" |
 | C22 | JAX-only | none | `OuterLoop.run_jvp` (`_make_runner_jvp`); vulcan-forward `converged_y_jvp` | see "Certificates" |
-| C23 | JAX-only | unweighted per-step loss only (`op.py:2485-2490`) | `budget_ok_next` + `real_terminate`; `test_element_budget_certificate.py`; vulcan-forward seeds `budget_ref`/`budget_err` per theta | see "Stage repair and element budget" |
+| C23 | JAX-only | unweighted per-step loss only (`op.py:2485-2490`) | `budget_ok_next` + `real_terminate`, on `composition.budget_columns`; `test_element_budget_certificate.py`; vulcan-forward seeds `budget_ref`/`budget_err` per theta | see "Stage repair and element budget" |
 | C24 | port defect | `fix_y` snapshot before the relaxation (`op.py:871-873` before `:898-902`) | `activate_fix_species` before the `conden_branch` cond; `test_conden_fix_species_pin_matches_master` | H2O_l_s column max cell relerr 1.0 -> 5.2e-15; 0 shipped |
 | C34 | JAX-only | NH3 pin level from the one-step test `y >= n_0 * sat_mix` (`op.py:882-889`) | `activate_fix_species`: `nh3_conden_top` for NH3 under `use_relax`; `test_fix_species_level.py` | Jupiter NH3 at 0.097 bar 0.77 dex between two certified states -> one; `Jupiter.yaml` only |
 | C37 | JAX-only | `stop()` on chemistry and flux only (`op.py:1056-1085`) | `drift_proj` in `_loop_body`, read by `_certified` and `certificate_failures`; `test_column_drift_certificate.py`; off at `drift_tol: .inf` (not traced) | none by default (HD189 bitwise); see "Certificates" |
@@ -724,12 +725,37 @@ only within a block, so on imposed large dt its relative residual blows up where
   worst-layer |dS/S| per step is 5.6e-6 at dt 1e8, 5.8e-4 at 1e11, 0.44 at 1e15: the conserved directions of
   `I/(gamma*dt) - J` are its near-null ones. Photo-on columns step at 1e5-1e7 s and conserve to 0.01%.
 - The repair restores `c0 a^T k - a^T T k = a^T b_tr` per layer after each stage solve by adding the defect to a FIXED
-  reservoir (a switching one would couple two rows); layers with a pinned cell are skipped. Per-step O change at dt 1e11
+  reservoir (a switching one would couple two rows). In a layer with pinned species see the next bullet. Per-step O change at dt 1e11
   / 1e13 / 1e15: +6.1e-5 / -1.3e-3 / -1.7e-3 unrepaired, +5.5e-7 / +5.5e-5 / +5.5e-3 repaired; cost 26.4 -> 26.9 ms per
   step. At dt 1e17 the correction is as singular as the system, hence `DT_MAX_S` 1e15. The float64 step itself is
   unusable well below that (HD189 median species error 5.2e-4 at 1e11, 53 at 1e15); consumers cap their own `dt_max`
   (shipped Jupiter reaches the 1e15 s cap [M]). A large-dt NaN needs rate x dt above about 5e15; real transport rates sit
   at <= 1e-3 /s, and a NaN trial is rejected [M, an outside review's case].
+- Pinned layers. A pinned row is dropped, so its layer gains or loses whole molecules of the pinned species that the
+  stage vector does not show. Some element combinations do not change with them (for water C, N, S and H - 2 O); the
+  exact solution keeps those, so the repair restores them (`composition.conserved_combinations`). The floor acts on
+  the combination, not on its elements: with H under its floor and O above, water made or used would read as a defect.
+  A pinned condensate whose condensation rate is off hides no exchange, and there every element is repaired. Up to
+  `821f044` such layers were skipped, which after `stop_conden_time` meant the whole column, as the condensate is
+  pinned in every layer. K2-18b at constant Kzz 1e10 and 1e11 [M, daw CPU, `scratch/pinned_leak/`], element columns
+  against the start: before, S -61% and -58%, C -11% and -18%, N +5.7% and +3.7%, both certified; after, C, N and S
+  -0.48% each and -0.78 to -0.82% (H -0.47% and -0.84%: the renormalisation's common mode), at steps to 1e12 s, and
+  the column within 1.2% of the runs capped at `dt_max` 1e8 s for every species above 1e-10. Correcting only the
+  elements the pin does not carry is not enough: H2 still leaked, the hydrostatic rebalance refilled the layers, and
+  C, N and S rose together by 13% and 24%.
+- Jupiter leaked too: its inert He column ended 4.4% above its start (H -0.85%) at 2.3e17 s; with the pinned layers
+  repaired it moves by 5e-6 [M, same setup]. It needs its main carriers as reservoirs: on CO and N2, traces there
+  (CO about 1e-9 to 1e-8), the corrections are as large as the cells once dt passes 1e9 s, and the run stalls at 1.6e10 s
+  (10000-step cap, longdy 0.33). C on CH4 cures it; N on NH3 does not, and N2 is the better choice: NH3 holds under 1% of
+  the N in 82 of 150 layers, N2 in 8.
+- K2-18b's extra steps are the price of the pinned layers' repair [M, same setup]. Above 2.5e-6 bar photolysis leaves
+  H2S under 0.1% of the sulfur, so a sulfur correction there is large for the H2S cell and the error estimate holds dt
+  at 1e6 to 7e6 s instead of 1.3e7 s; the budget term costs nothing (2927 steps with it on or off), nor does C on CH4
+  (2922) or N on NH3 as well (2939). Dropping corrections where the carrier holds under 1% of its element gives back the
+  old count (1956) and the old column. Not adopted, for that column is the worse one: at `dt_max` 1e6 s, where the leak
+  is small, the code with and without the pinned layers' repair agrees to 4e-5 dex (2921 steps, longdy 0.097), and
+  against it the shipped column is off by 0.11 dex at worst (HCS at 1e-7 bar, median 3.8e-3), the unrepaired by 0.35
+  (median 1.6e-2).
 - `_tridiagonal_solve` is LAPACK dgtsv's partial pivoting as two rolled scans: `c0 - T_rho` is not diagonally dominant
   (-0.37 by column on HD189) and 0.7% of its sub-diagonal entries have the wrong sign, so an unpivoted sweep can hit a
   zero pivot (3x3 counterexample: rows (2,-2,0), (-1,1,-3), (0,2,4)).
@@ -746,8 +772,8 @@ only within a block, so on imposed large dt its relative residual blows up where
   (backward error 0.017-0.029 on H2O at dt 1e6, 0.975 on N2H at 1e11, in an outside review's cases [M]; those trials fail
   the error test, estimate 0.26 and 0.30 against 0.2). The projection's roundoff can flip a minority species' tendency
   only with rates 2^55 apart; on real states it moves tendencies by <= 7e-7 relative with no sign flip [M].
-- The repair skips a layer only where a pinned species carries a conserved atom: the electron, pinned in every layer
-  under `use_ion`, carries none, so it no longer switches the repair off (`_CHEM_CARRIES_ATOM`). Every network row must
+- The electron, pinned in every layer under `use_ion`, carries no conserved atom, so its pin changes nothing in the
+  repair. Every network row must
   conserve each element and the charge at load (`composition.refuse_unbalanced_rows`, VULCAN 2's
   `make_chem_funs.py:727-747`): an unbalanced row would otherwise load and the projection would hide it. All 13
   loadable vendored networks balance [M]. Gates unchanged on `fast` and `reference` [M].
@@ -822,14 +848,14 @@ only within a block, so on imposed large dt its relative residual blows up where
   `operator_column_weights`: `w_0 = dzi[0]`, `w_j = 0.5*(dzi[j-1]+dzi[j])`, `w_last = dzi[-1]`, so a zero-flux update
   telescopes) on that step's own grid over the fixed t=0 column, RELATIVE TO H. The absolute column carries the
   renormalisation's common mode (-1.04e-2 on every element on the planner's WASP-107 b column; as X/H 2.1e-6). Tolerance
-  1e-2: 370x headroom on the worst photo-on gate, 4.6x on a photo-off column. Eight knobs open the budget (`use_topflux`, `diff_esc`,
+  1e-2: 370x headroom on the worst photo-on gate, 4.6x on a photo-off column. Eight knobs open the column (`use_topflux`, `diff_esc`,
   `use_botflux`/`v_dep`, `use_fix_sp_bot`, `use_fix_H2He`, the `fix_species` pin, `use_sat_surfaceH2O`,
-  `use_condense`: the hydrostatic rebalance scales the gas only and the condensate is clipped at zero; K2-18b without
-  its H2O pin at tolerance 1e-2 ends at count_max with O/H drift 1.6e-2, longdy 0.21 from H2O [M, daw, `ddc3be7`]);
-  setup refuses any of them with a finite tolerance, and the shipped Earth, Jupiter and K2-18b set `.inf`; a
-  `loss_ex` containing H fails the runner build (H is the reference atom). An open column can fail to certify on
-  exchange it is meant to have (measured on Earth, "Earth and K2-18b"; [I] for the external user's K2-18b; the JWST S8
-  pin certified), which is why an open column must set `.inf`. Precedent: KPP's invariant-preserving Rosenbrock, CVODE
+  `use_condense`: the hydrostatic rebalance scales the gas only and the condensate is clipped at zero). A flux file
+  opens every element. The others move whole molecules, so the budget sums the combinations those leave unchanged
+  (`composition.budget_columns`) and judges them against H, or against the first closed element where H is open; K2-18b
+  ships 1e-2 on C, N, S and H - 2 O. Setup refuses a finite tolerance with fewer than two closed columns (shipped
+  Earth and Jupiter: `.inf`). A mostly-steam column has little H - 2 O, so its budget is noisy [I]. A `loss_ex`
+  containing H is refused. Precedent: KPP's invariant-preserving Rosenbrock, CVODE
   projection, Sandu 2001 (doi:10.1006/jcph.2001.6750).
 - The "strong-Kzz top boundary collapse" of W39b domain extensions was this leak in a 3000-3500 K bottom: since 0.6.0
   the 50 bar -> 5e-9 bar column converges in 885 steps, every element within 5.4e-5; pinned upstream hits its 3000-step
@@ -942,8 +968,12 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
 
 ## Earth and K2-18b
 
-- Shipped [M, daw CPU, one core, `14cc0de`]: `vulcan3 -c Earth` certifies in 11156 steps (t 1.49e11 s, longdy 0.100),
-  `vulcan3 -c K2-18b` in 1956 (t 7.16e9 s, longdy 0.0187) and `vulcan3 -c Jupiter` in 7246 (t 2.35e17 s, longdy 0.098).
+- Shipped [M, daw CPU, one core, the pinned-layer repair]: `vulcan3 -c Earth` certifies in 11156 steps (t 1.49e11 s,
+  longdy 0.100, bit for bit as before the repair), `vulcan3 -c K2-18b` in 2927 (t 6.05e9 s, longdy 0.0886) and
+  `vulcan3 -c Jupiter` in 7375 (t 9.10e14 s, longdy 0.0055); before it K2-18b took 1956 and Jupiter 7246. K2-18b's
+  stopping slack: run on with `yconv_cri` 1e-3 and `yconv_min` 1e-2 (t 3.6e10 s) it moves by at most 9.5e-3 dex above
+  1e-12 (median 4.6e-4). It is 0.24 dex from the 1956-step column at worst; the size of its step error and why it needs
+  more steps: "Stage repair and element budget", K2-18b's extra steps.
   Other counts below belong to the code state they name: Earth was 11216 before C35, and K2-18b 1961 before the
   CH3SCH2 + M correction (`a9b238d`) and 1876 before the CH3SCH2 thermo file (C36).
   `Earth.yaml` is VULCAN 2's example with O2 pinned at 0.2 (the cure below), the example's own network, atm and
@@ -959,13 +989,10 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   VULCAN master", Transport).
 - K2-18b with constant Kzz from 1e8 to 1e12 cm^2/s [M, daw CPU, one core each, `95df486`, `scratch/k2_kzz_sweep/`]. At
   1 mbar CO goes from 3.8e-3 to 2.1e-2 and HCN from 2.1e-7 to 7.4e-6, CH4 from 4.7e-2 to 2.6e-2, CO2 from 8.0e-4 to
-  1.3e-3, NH3 stays at 8.1-8.3e-4: a stronger Kzz quenches CO and HCN deeper, where it is hotter. As shipped, all five
-  certify (1351, 936, 1515, 1830, 6401 steps), but the 1e10 and 1e11 columns are wrong: they reach 2e13 s and end with
-  61 % and 58 % of the sulfur and 11 % and 18 % of the carbon gone. The stage repair skips every layer with a pinned
-  cell (`_repair_stage`), so once H2O is pinned a long step leaks elements ("Stage repair and element budget"), and
-  `element_budget_tol: .inf` lets the column certify. `dt_max` 1e8 s cures it (S within 0.8 %; 1e7 s gives the same
-  column); the figures above are from capped runs with `drift_tol` 0.01 and at least 1e9 s. Cap `dt_max` on any run
-  that pins a condensable. H2O above the cold trap is not a result at Kzz >= 1e9: it sits 37 to 370 times above
+  1.3e-3, NH3 stays at 8.1-8.3e-4: a stronger Kzz quenches CO and HCN deeper, where it is hotter. These are from runs
+  capped at `dt_max` 1e8 s with `drift_tol` 0.01 and at least 1e9 s; the 1e10 and 1e11 columns as shipped then lost
+  61% and 58% of their sulfur and still certified, and now match the capped ones ("Stage repair and element budget",
+  Pinned layers; 3463 and 2056 steps). H2O above the cold trap is not a result at Kzz >= 1e9: it sits 37 to 370 times above
   saturation, and at 1e9 pinning at 1e6 s instead of 1e5 s raises it tenfold (CH4, CO, CO2, NH3, HCN move under 7 %).
   At 1e12 the step stays near 3 s while H2O condenses, so that run pins at 2e4 s.
 History of the two cases: an external user reports both converge upstream. Their two YAMLs and the K2-18b network and atm

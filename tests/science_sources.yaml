@@ -586,8 +586,9 @@ intentional_divergences:
       steps and certified an HD209 column with mu 26.3% off. Element budget (`element_budget_tol`): the
       cumulative column drift of each element relative to H must stay under
       the tolerance; `loss_eps` bounds only the per-step change, and a W39b
-      column certified having lost 21% of its sulfur. An open column sets
-      `element_budget_tol: .inf`. Column drift (`drift_tol`, off by default): no gas column above
+      column certified having lost 21% of its sulfur. In an open column the
+      term reads what pins, escape and condensation cannot change (with
+      water: C, N, S and H - 2 O); with boundary fluxes it is `.inf`. Column drift (`drift_tol`, off by default): no gas column above
       `drift_mix_floor` may change by more than the tolerance if the run went on as long again; a
       water-world K2-18b column certified while its DMS column still rose 12%. Notes "Parity ledger",
       C21, C23 and C37.

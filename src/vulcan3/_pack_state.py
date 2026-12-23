@@ -95,7 +95,7 @@ def _initial_conv_carry(integ: OuterLoop, rs: RunState) -> dict[str, jnp.ndarray
         "budget_ref": column_atoms(
             jnp.asarray(rs.metadata.y_ini, dtype=jnp.float64),
             jnp.asarray(rs.atm.dz, dtype=jnp.float64),
-            jnp.asarray(integ._compo_arr),
+            jnp.asarray(integ._budget_columns[0]),
         ),
         "budget_err": jnp.zeros((integ._compo_arr.shape[1],), dtype=jnp.float64),
         "budget_drift": jnp.zeros((integ._compo_arr.shape[1],), dtype=jnp.float64),

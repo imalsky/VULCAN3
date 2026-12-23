@@ -7,14 +7,16 @@ import numpy as np
 
 from . import chem_funs, network as _network
 from ._paths import resolve_data_path
-from .config import default_config
+from .config import Config, default_config
 
 __all__ = [
     "COM_FILE_PATH",
     "atom_list",
+    "budget_columns",
     "compo",
     "compo_array",
     "compo_row",
+    "conserved_combinations",
     "refuse_unbalanced_rows",
     "reservoir_errors",
     "species",
@@ -176,3 +178,77 @@ def reservoir_errors(reservoirs: object, atoms: list[str]) -> list[str]:
             "so the correction has no unique solution; give each element its own main carrier."
         )
     return errors
+
+
+# Smallest atom count taken as a pivot in `conserved_combinations`. Counts are small integers, so anything below is the
+# roundoff of a row already eliminated.
+_PIVOT_MIN = 1.0e-6
+
+
+def conserved_combinations(moved: jnp.ndarray, atoms: tuple[str, ...]) -> tuple[jnp.ndarray, jnp.ndarray]:
+    """Return the map from element totals to the combinations that adding or removing some species leaves unchanged.
+
+    Gaussian elimination, one pivot element per independent species: frozen water takes O, and H becomes H - 2 O, the
+    hydrogen outside water. H is the last pivot and the later elements of `atoms` the first, so an error in the large
+    H total is not moved into a trace element.
+
+    Parameters
+    ----------
+    moved : jnp.ndarray [n_species, n_atoms]
+        Atom counts of the species that may change; a zero row is ignored.
+    atoms : tuple of str [n_atoms]
+        Element of each column.
+
+    Returns
+    -------
+    to_conserved : jnp.ndarray [n_atoms, n_atoms]
+        `totals @ to_conserved` holds the conserved combinations, each in the column of its own element and 0 in a
+        pivot's column. The identity when no species moves.
+    is_pivot : jnp.ndarray [n_atoms]
+        bool, the elements used up by the moving species.
+    """
+    to_conserved = jnp.eye(len(atoms))
+    is_pivot = jnp.zeros(len(atoms), dtype=bool)
+    for a in sorted(range(len(atoms)), key=lambda i: (atoms[i] == "H", -i)):
+        row = moved[jnp.argmax(jnp.abs(moved[:, a]))]
+        found = jnp.abs(row[a]) > _PIVOT_MIN
+        row = jnp.where(found, row / jnp.where(found, row[a], 1.0), 0.0)
+        moved = moved - moved[:, a : a + 1] * row
+        to_conserved = to_conserved - to_conserved[:, a : a + 1] * row
+        is_pivot = is_pivot.at[a].set(found)
+    return to_conserved, is_pivot
+
+
+def budget_columns(cfg: Config) -> tuple[np.ndarray, tuple[int, ...]]:
+    """Return what the element budget (`element_budget_tol`) sums over a column, and which entries it can judge.
+
+    Condensation, a pin or escape changes the column by whole molecules of its species, so the budget reads the
+    combinations those leave unchanged (`conserved_combinations`): with condensing water C, N, S and the hydrogen
+    outside water. A boundary-flux file opens every element.
+
+    Parameters
+    ----------
+    cfg : Config
+        The run's config. A species the network lacks is ignored; validation refuses it.
+
+    Returns
+    -------
+    weights : np.ndarray [ni, n_atoms]
+        Contribution of one molecule of each species, one column per `atom_list` element outside `loss_ex`.
+    closed : tuple of int
+        The columns no process of the run changes, the reference first: H, or the first closed one where H is open.
+        Empty when none is.
+    """
+    atoms = tuple(a for a in cfg.atom_list if a not in cfg.loss_ex)
+    counts = _compo_array_np[:, [atom_list.index(a) for a in atoms]]
+    if cfg.use_topflux or cfg.use_botflux:
+        return counts, ()
+    names = {*cfg.use_fix_sp_bot, *cfg.diff_esc}
+    if cfg.use_condense:  # the pin runs only with condensation
+        names.update(cfg.condense_sp, cfg.non_gas_sp, cfg.fix_species)
+    if cfg.use_fix_H2He:
+        names.update(("H2", "He"))
+    moved = np.where(np.isin(species, sorted(names))[:, None], counts, 0.0)
+    to_conserved, is_pivot = conserved_combinations(jnp.asarray(moved), atoms)
+    closed = np.flatnonzero(np.logical_not(np.asarray(is_pivot)))
+    return counts @ np.asarray(to_conserved), tuple(sorted(closed.tolist(), key=lambda i: atoms[i] != "H"))

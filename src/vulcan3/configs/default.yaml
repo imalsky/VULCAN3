@@ -206,11 +206,12 @@ conv_step: 500  # cap on the steps looked back in the steady-state check (500: c
 # Certificate term with no VULCAN 2 counterpart: end only if the
 # refreshed geometry moved less than this.
 geom_conv_tol: 1.0e-3
-# Certificate term with no VULCAN 2 counterpart: end only if every element's
-# operator-weighted column, relative to H, is within this of its t=0 value;
-# loss_eps bounds only the per-step change. It assumes a closed column:
-# boundary fluxes and bottom or fix_species pins count as drift; for such a
-# column, .inf switches the term off.
+# Certificate term with no VULCAN 2 counterpart: end only if every closed
+# element's operator-weighted column, relative to H (to the first closed one of
+# atom_list where H is open), is within this of its t=0 value; loss_eps bounds
+# only the per-step change. A boundary-flux file opens every element; a pinned,
+# escaping or condensing species opens those it carries. With fewer than two
+# closed elements, .inf switches the term off.
 element_budget_tol: 1.0e-2
 # Certificate term with no VULCAN 2 counterpart, off by default: end only if no
 # gas column would change by more than drift_tol (relative) if the run went on

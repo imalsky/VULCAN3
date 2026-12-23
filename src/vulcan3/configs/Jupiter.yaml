@@ -21,7 +21,8 @@ atom_list:  # elements in the network, used to check element conservation
 # numerical residual on the element's reservoir species. Not in VULCAN 2.0, which has neither. Import-frozen, as
 # atom_list. Changing either changes results (docs/settings.md).
 use_atom_conservation: true
-atom_reservoirs: {H: H2, O: H2O, C: CO, N: N2, S: H2S}  # main carriers; entries outside atom_list are unused
+# Methane holds this planet's C; CO is a trace, and with it the run stalls.
+atom_reservoirs: {H: H2, O: H2O, C: CH4, N: N2, S: H2S}  # main carriers; entries outside atom_list are unused
 
 # ====== Setting up paths and filenames for the input and output files ======
 network: thermo/NCHO_photo_network_lowT_Jupiter.txt  # path to the chemical network file
@@ -219,7 +220,7 @@ conv_step: 500  # cap on the steps looked back in the steady-state check (500: c
 # Certificate term with no VULCAN 2 counterpart: end only if the
 # refreshed geometry moved less than this.
 geom_conv_tol: 1.0e-3
-# The column is open (top fluxes and the cold-trap pins): no closed element budget to certify.
+# The top fluxes open every element: no closed element budget to certify.
 element_budget_tol: .inf
 # Certificate term with no VULCAN 2 counterpart, off by default: end only if no
 # gas column would change by more than drift_tol (relative) if the run went on

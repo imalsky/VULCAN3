@@ -110,6 +110,23 @@ def test_certificate_requires_the_column_element_budget(drain, scale, reason, wh
     assert [t for t, _, _ in failing] == ([] if reason == 1 else ["element budget C/H"])
 
 
+@pytest.mark.parametrize(("lost", "failing"), [("H", []), ("N", ["element budget N/O"])])
+def test_an_open_column_is_judged_on_what_stays_closed(lost, failing):
+    """With H escaping, a lost half of the H column certifies and a lost half of the N column does not."""
+    import vulcan3.legacy_io as op
+    from vulcan3 import op_jax, outer_loop
+    from vulcan3.state import RunState
+
+    c = _cfg()
+    c.diff_esc = ["H"]
+    integ = outer_loop.OuterLoop(op_jax.Ros2JAX(), op.Output(cfg=c), cfg=c)
+    state, atm_static = integ.prepare_runstate(RunState.with_pre_loop_setup(c))
+    budget_err = jnp.zeros_like(state.budget_err).at[integ._atom_order.index(lost)].set(-0.5)
+    final = integ._runner(_candidate(state, c, budget_err=budget_err), atm_static)
+    assert int(final.termination_reason) == (3 if failing else 1)
+    assert [term for term, _, _ in outer_loop.certificate_failures(final, c, integ._atom_order)] == failing
+
+
 def test_an_infinite_budget_tolerance_switches_the_term_off():
     """At `element_budget_tol: .inf` an open column certifies even with its H column gone (the drift is 0/0)."""
     import vulcan3
@@ -179,3 +196,19 @@ def test_a_geometry_refresh_alone_never_moves_the_budget(err_c, reason, why):
     err = np.asarray(final.budget_err)
     rel = (1.0 + err) / (1.0 + err[h]) - 1.0
     assert np.allclose(rel, np.asarray(final.budget_drift), rtol=0, atol=1e-12)
+
+
+def test_a_column_that_only_trades_water_keeps_its_budget():
+    """With condensing water the budget reads C, N and the hydrogen outside water: lost water passes, lost H2 shows."""
+    import numpy as np
+
+    from vulcan3 import make_config
+    from vulcan3.chem_funs import spec_list
+    from vulcan3.composition import budget_columns
+
+    cfg = make_config(use_condense=True, condense_sp=["H2O"])
+    weights, closed = budget_columns(cfg)
+    assert [cfg.atom_list[i] for i in closed] == ["H", "C", "N"]
+    per_species = dict(zip(spec_list, weights[:, list(closed)].tolist(), strict=True))
+    want = {"H2O": [0, 0, 0], "H2": [2, 0, 0], "CO": [-2, 1, 0], "NH3": [3, 0, 1]}
+    np.testing.assert_allclose([per_species[sp] for sp in want], list(want.values()))

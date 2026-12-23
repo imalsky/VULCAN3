@@ -246,9 +246,11 @@ def _validate_network_assets(cfg: Config) -> list[str]:
 
 
 def _validate_open_column(cfg: Config) -> list[str]:
-    # The element budget assumes a closed column; a boundary flux, escape or a pin moves the element columns by
-    # design, so the term would only fail at count_max. Condensation does too: the hydrostatic rebalance scales the
-    # gas only, and the condensate is clipped at zero (notes "Stage repair and element budget").
+    # A boundary flux, escape or a pin moves the element columns by design, and so does condensation: the hydrostatic
+    # rebalance scales the gas only, and the condensate is clipped at zero (notes "Stage repair and element budget").
+    # The budget compares what is left closed with each other, so it needs two columns.
+    from .composition import atom_list, budget_columns
+
     open_by = [
         key
         for key in (
@@ -262,14 +264,18 @@ def _validate_open_column(cfg: Config) -> list[str]:
         )
         if getattr(cfg, key)
     ]
-    # The runner pins surface water only under condensation of H2O (`_build_statics.build_statics`).
-    if cfg.use_sat_surfaceH2O and cfg.use_condense and "H2O" in cfg.condense_sp:
-        open_by.append("use_sat_surfaceH2O")
-    if open_by and math.isfinite(_as_float(cfg.element_budget_tol)):
+    if not open_by or not math.isfinite(_as_float(cfg.element_budget_tol)):
+        return []
+    if not set(cfg.atom_list) <= set(atom_list):  # refused by the network check
+        return []
+    judged = [a for a in cfg.atom_list if a not in cfg.loss_ex]
+    closed = [judged[i] for i in budget_columns(cfg)[1]]
+    if len(closed) < 2:
         return [
             (
-                f"{', '.join(open_by)} open the column, so element_budget_tol={cfg.element_budget_tol:g} cannot be "
-                "met: set element_budget_tol: .inf to stop on VULCAN 2's criteria."
+                f"{', '.join(open_by)} open the column, so element_budget_tol={cfg.element_budget_tol:g} has nothing "
+                f"to compare (closed elements: {', '.join(closed) or 'none'}; it needs two): set "
+                "element_budget_tol: .inf to stop on VULCAN 2's criteria."
             )
         ]
     return []

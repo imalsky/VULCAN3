@@ -42,6 +42,7 @@ if raw.get("network"):
     os.environ["VULCAN3_NETWORK"] = raw["network"]
 if raw.get("atom_list"):
     os.environ["VULCAN3_ATOM_LIST"] = ",".join(raw["atom_list"])
+os.environ["VULCAN3_ATOM_RESERVOIRS"] = ",".join(f"{atom}:{sp}" for atom, sp in raw["atom_reservoirs"].items())
 if raw.get("com_file"):
     os.environ["VULCAN3_COM_FILE"] = raw["com_file"]
 

@@ -141,10 +141,11 @@ def test_condensing_clip_keeps_a_nan_gas_sum_nan():
 def test_a_pinned_species_that_carries_no_conserved_atom_does_not_switch_the_repair_off():
     """Under use_ion the electron is pinned in every layer; that pin moves no atom, so the stage repair still acts."""
     from vulcan3 import chem_funs
-    from vulcan3.jax_step import _CHEM_CARRIES_ATOM, _repair_stage
+    from vulcan3.jax_step import _CHEM_ATOM_COUNTS, _repair_stage
 
     ni, nz = chem_funs.ni, 6
-    free = int(np.flatnonzero(~np.asarray(_CHEM_CARRIES_ATOM))[0])  # He on the default network: no H, O, C, N or S
+    # He on the default network: no H, O, C, N or S
+    free = int(np.flatnonzero(~np.any(np.asarray(_CHEM_ATOM_COUNTS), axis=1))[0])
     rng = np.random.default_rng(0)
     k = jnp.asarray(rng.normal(size=(nz, ni)) * 1e6)  # a stage vector with an element defect in every layer
     y = jnp.full((nz, ni), 1e12)

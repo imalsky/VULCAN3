@@ -163,10 +163,14 @@ def certificate_failures(
     if not float(final.aflux_change) < float(cfg.flux_cri):
         out.append(("actinic flux change", float(final.aflux_change), float(cfg.flux_cri)))
     if math.isfinite(float(cfg.element_budget_tol)):
-        drift = np.abs(np.asarray(final.budget_drift))
+        from .composition import budget_columns
+
+        closed = budget_columns(cfg)[1]
+        drift = np.abs(np.asarray(final.budget_drift))[list(closed)]
         i = int(np.argmax(drift))
         if not drift[i] < float(cfg.element_budget_tol):
-            out.append((f"element budget {atom_order[i]}/H", float(drift[i]), float(cfg.element_budget_tol)))
+            label = f"element budget {atom_order[closed[i]]}/{atom_order[closed[0]]}"
+            out.append((label, float(drift[i]), float(cfg.element_budget_tol)))
     if not bool(_drift_held(final, cfg)):
         from .chem_funs import NETWORK
 

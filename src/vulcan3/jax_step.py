@@ -113,9 +113,6 @@ _CHEM_JAC_PROJECTION = (
     if _CHEM_PROJECTION_ENABLED
     else None
 )
-# Species that carry a conserved atom. A pin on any other (the electron under use_ion, set from the charge balance)
-# moves no atom, so it must not switch the stage repair off in its layer.
-_CHEM_CARRIES_ATOM = jnp.any(_CHEM_ATOM_COUNTS != 0.0, axis=1)
 
 # atom_list baked into the projection tables above; import-frozen (the tables
 # are module constants). state._assert_frozen_knobs_match_import fails fast
@@ -148,23 +145,29 @@ def _stage_defect(
     sup_d: jnp.ndarray,
     sub_d: jnp.ndarray,
     with_scale: bool = False,
+    fix_mask: jnp.ndarray | None = None,
 ) -> jnp.ndarray | tuple[jnp.ndarray, jnp.ndarray]:
     """Per-layer element defect `c0 a^T k - a^T (T k) - a^T b_tr` of a Ros2 stage vector, shape (nz, n_atoms).
 
     Zero for the exact solution of the stage system because the projected chemistry terms carry no element residual.
     `T` is the species-diagonal transport tridiagonal of the matrix (bands `diag_d`, `sup_d`, `sub_d`). With
     `with_scale` also returns the atom-weighted sum of the terms' absolute sizes, the scale against which the
-    defect's roundoff floor is set.
+    defect's roundoff floor is set. The rows `fix_mask` pins are left out: the step drops them.
     """
     Tk = diag_d * k
     Tk = Tk.at[:-1].add(sup_d * k[1:])
     Tk = Tk.at[1:].add(sub_d * k[:-1])
-    defect = (c0 * k - Tk - b_tr) @ _CHEM_ATOM_COUNTS
+    rows = c0 * k - Tk - b_tr
+    if fix_mask is not None:
+        rows = jnp.where(fix_mask, 0.0, rows)
+    defect = rows @ _CHEM_ATOM_COUNTS
     if not with_scale:
         return defect
     parts = jnp.abs(c0 * k) + jnp.abs(diag_d * k) + jnp.abs(b_tr)
     parts = parts.at[:-1].add(jnp.abs(sup_d * k[1:]))
     parts = parts.at[1:].add(jnp.abs(sub_d * k[:-1]))
+    if fix_mask is not None:
+        parts = jnp.where(fix_mask, 0.0, parts)
     return defect, parts @ _CHEM_ATOM_COUNTS
 
 
@@ -257,15 +260,19 @@ def _repair_stage(
     fix_mask: jnp.ndarray | None,
     n_tot: jnp.ndarray,
     y: jnp.ndarray,
+    reacting: jnp.ndarray | None = None,
 ) -> jnp.ndarray:
     """Move a Ros2 stage vector's per-layer element defect (`_stage_defect`) onto the reservoir species.
 
     One scalar tridiagonal solve `(c0 - T_rho) c = g` per reservoir. `n_tot` is the (nz, 1) layer density;
     the reservoir cells of `y` (the step's start state) bound the correction where the carrier is a trace.
+    `reacting` marks the (nz, ni) cells with a live chemistry term; None means all.
 
     At small c0 = 1/(gamma dt) the pivoted LU leaks elements. A defect is
     corrected only above both `_DEFECT_FLOOR` of its terms and
-    `REPAIR_ABS_FLOOR` of the layer density. A layer with a pinned atom carrier is skipped. A
+    `REPAIR_ABS_FLOOR` of the layer density. The dropped row of a pinned species that still reacts
+    hides whole molecules it makes or uses, so there only the element combinations those leave unchanged
+    are corrected. A
     correction over `_REPAIR_MAX_CELL_FRAC` of its carrier is dropped where the carrier holds under
     `_REPAIR_TRACE_SHARE` of its element in the layer. Not in
     VULCAN 2.0 (op.py:2914, :2929).
@@ -273,7 +280,14 @@ def _repair_stage(
     if not _CHEM_PROJECTION_ENABLED:
         return k
     ridx = _CHEM_RESERVOIR_IDX
-    defect, scale = _stage_defect(k, b_tr, c0, diag_d, sup_d, sub_d, with_scale=True)
+    defect, scale = _stage_defect(k, b_tr, c0, diag_d, sup_d, sub_d, with_scale=True, fix_mask=fix_mask)
+    if fix_mask is not None:
+        hidden = fix_mask if reacting is None else fix_mask & reacting
+        moved = jnp.where(hidden[:, :, None], _CHEM_ATOM_COUNTS, 0.0)
+        to_conserved, _ = jax.vmap(lambda m: _composition.conserved_combinations(m, IMPORT_ATOM_LIST))(moved)
+        # Before the floor: an exchange of whole molecules must cancel here even where one element is under it.
+        defect = jnp.einsum("za,zab->zb", defect, to_conserved)
+        scale = jnp.einsum("za,zab->zb", scale, jnp.abs(to_conserved))
     floor = jnp.maximum(_DEFECT_FLOOR * scale, REPAIR_ABS_FLOOR * c0 * n_tot)
     defect = jnp.where(jnp.abs(defect) > floor, defect, 0.0)
     g = -(defect @ _CHEM_INV_RESERVOIR_COUNTS)  # (nz, n_reservoir)
@@ -282,7 +296,8 @@ def _repair_stage(
     du = jnp.concatenate([-sup_d[:, ridx], pad])
     dl = jnp.concatenate([pad, -sub_d[:, ridx]])
     if fix_mask is not None:
-        pinned = jnp.any(fix_mask & _CHEM_CARRIES_ATOM[None, :], axis=1, keepdims=True)
+        # A pinned reservoir takes no correction: what it would have taken is whole molecules of it.
+        pinned = fix_mask[:, ridx]
         d = jnp.where(pinned, c0, d)
         du = jnp.where(pinned, 0.0, du)
         dl = jnp.where(pinned, 0.0, dl)
@@ -678,7 +693,9 @@ def _ros2_stages(
     sup_neg = -sup_d  # (nz-1, ni)
     sub_neg = -sub_d  # (nz-1, ni)
 
+    reacting = None
     if fix_mask is not None:
+        reacting = jnp.any(chem_J != 0.0, axis=2)  # False for a condensate whose condensation rate is off
         # A pinned row: zero off the diagonal, c0 on it.
         diag = jnp.where(fix_mask[:, :, None], jnp.where(on_diag, c0, 0.0), diag)
         rhs_y = jnp.where(fix_mask, 0.0, rhs_y)
@@ -705,7 +722,7 @@ def _ros2_stages(
     factors = factor_block_thomas_diag_offdiag(diag, sup_neg, sub_neg)
     k1 = solve_block_thomas_diag_offdiag(factors, rhs_y, **solve_kw)
     n_tot = jnp.sum(y, axis=1, keepdims=True)
-    k1 = _repair_stage(k1, diff_at_y, c0, diag_d, sup_d, sub_d, fix_mask, n_tot, y)
+    k1 = _repair_stage(k1, diff_at_y, c0, diag_d, sup_d, sub_d, fix_mask, n_tot, y, reacting)
 
     yk2 = y + k1 / r
     A_eddy2, B_eddy2, C_eddy2, A_mol2, B_mol2, C_mol2, _ = _build_diff_coeffs_jax(yk2, atm, grav)
@@ -720,7 +737,7 @@ def _ros2_stages(
     # Transport part of the stage-2 RHS (the projected chemistry term carries
     # no element content; the k1 term does).
     b_tr2 = diff_at_yk2 - (2.0 / (r * dt)) * k1
-    k2 = _repair_stage(k2, b_tr2, c0, diag_d, sup_d, sub_d, fix_mask, n_tot, y)
+    k2 = _repair_stage(k2, b_tr2, c0, diag_d, sup_d, sub_d, fix_mask, n_tot, y, reacting)
     return k1, k2, yk2, (c0, diag_d, sup_d, sub_d, diff_at_y, b_tr2)
 
 

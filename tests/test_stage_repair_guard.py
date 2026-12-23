@@ -190,3 +190,66 @@ def test_an_over_cell_correction_is_dropped_only_on_a_trace_carrier(share, kept)
         assert float(np.max(np.abs(np.asarray(defect)[:, o_col]))) < 1e-12 * excess
     else:
         np.testing.assert_array_equal(np.asarray(out[:, h2o]), 0.0)
+
+
+@pytest.mark.parametrize(
+    ("pin", "reacts", "conserved"),
+    [
+        ("H2O", True, [{"H": 1, "O": -2}, {"C": 1}, {"N": 1}]),
+        ("NH3", True, [{"H": 1, "N": -3}, {"O": 1}, {"C": 1}]),
+        ("C", True, [{"H": 1}, {"O": 1}, {"N": 1}]),
+        ("NH3", False, [{"H": 1}, {"O": 1}, {"C": 1}, {"N": 1}]),  # as a condensate once condensation is off
+    ],
+)
+def test_a_pinned_layer_conserves_what_the_pinned_species_cannot_carry_away(pin, reacts, conserved):
+    """The stage defect goes to zero below the pins, and in the pinned layers up to whole pinned molecules.
+
+    A repair that skips a pinned layer leaks every element there at large steps. One that keeps only the elements the
+    pin does not carry still leaks H2 under frozen water, and the hydrostatic rebalance then inflates the rest.
+    """
+    import jax.numpy as jnp
+
+    from vulcan3 import jax_step
+    from vulcan3.chem_funs import spec_list
+
+    nz, ni, free = 12, len(spec_list), 5  # layers 0 to free - 1 carry no pin
+    rng = np.random.default_rng(0)
+    y = jnp.full((nz, ni), 1.0e12)
+    fix_mask = jnp.zeros((nz, ni), dtype=bool).at[free:, spec_list.index(pin)].set(True)
+    c0 = jnp.float64(1.0e-8)
+    up, down = (jnp.asarray(rng.uniform(1.0e-7, 2.0e-7, size=(nz - 1, ni))) for _ in range(2))
+    diag = jnp.zeros((nz, ni)).at[:-1].add(-up).at[1:].add(-down)
+    k = jnp.where(fix_mask, 0.0, jnp.asarray(rng.normal(size=(nz, ni)) * 1.0e6))  # noise: a defect in every layer
+    b_tr = jnp.where(fix_mask, 1.0e6, 0.0)  # transport into the pinned cells, which the step drops
+    bands = (b_tr, c0, diag, up, down)
+    reacting = jnp.full((nz, ni), reacts)
+    out = jax_step._repair_stage(k, *bands, fix_mask, jnp.sum(y, axis=1, keepdims=True), y, reacting)
+
+    before, scale = (np.asarray(a) for a in jax_step._stage_defect(k, *bands, with_scale=True, fix_mask=fix_mask))
+    after = np.asarray(jax_step._stage_defect(out, *bands, fix_mask=fix_mask))
+    combos = np.array([[c.get(atom, 0) for atom in jax_step.IMPORT_ATOM_LIST] for c in conserved], dtype=float)
+    for layers, w in ((slice(free), np.eye(len(jax_step.IMPORT_ATOM_LIST))), (slice(free, None), combos)):
+        size = scale[layers] @ np.abs(w).T
+        assert np.min(np.abs(before[layers] @ w.T) / size) > 1.0e-6, "no defect to repair (vacuous test)"
+        assert np.max(np.abs(after[layers] @ w.T) / size) < 1.0e-12
+    np.testing.assert_allclose(np.asarray(out)[np.asarray(fix_mask)], 0.0, atol=1.0e-6)  # k is of order 1e6
+
+
+@pytest.mark.parametrize(("pin", "products"), [("H2O", ("H2", "O")), ("NH3", ("NH2", "H"))])
+def test_molecules_a_pinned_layer_makes_or_uses_are_left_alone(pin, products):
+    """What a frozen molecule breaks into is no defect, also where one element alone is under the absolute floor."""
+    import jax.numpy as jnp
+
+    from vulcan3 import jax_step
+    from vulcan3.chem_funs import spec_list
+    from vulcan3.config import REPAIR_ABS_FLOOR
+
+    nz, ni = 3, len(spec_list)
+    y = jnp.full((nz, ni), 1.0e12)
+    n_tot = jnp.sum(y, axis=1, keepdims=True)
+    split = 0.7 * REPAIR_ABS_FLOOR * n_tot[0, 0]  # one O or N is under the floor, its hydrogen over it
+    k = jnp.zeros((nz, ni)).at[:, jnp.asarray([spec_list.index(sp) for sp in products])].set(split)
+    fix_mask = jnp.zeros((nz, ni), dtype=bool).at[:, spec_list.index(pin)].set(True)
+    zeros = jnp.zeros((nz, ni))
+    out = jax_step._repair_stage(k, zeros, jnp.float64(1.0), zeros, zeros[:-1], zeros[:-1], fix_mask, n_tot, y)
+    np.testing.assert_array_equal(np.asarray(out), np.asarray(k))

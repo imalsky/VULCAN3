@@ -9,7 +9,7 @@
 5. Condensation settings master accepts and then ignores: a condensate left out of non_gas_sp, a remove_list
    entry on a condensation row that the rate update rewrites, and a condense_sp entry nothing acts on.
 6. use_relax on a gas whose condensate the network lacks: a bare KeyError at setup.
-7. A boundary flux or pin with a finite element_budget_tol: the closed-column budget cannot be met.
+7. A finite element_budget_tol where the run leaves fewer than two elements closed to compare.
 
 H2S alone (saturation capping, no kinetics) is master-legal and must pass.
 """
@@ -41,9 +41,10 @@ import pytest
         ),
         ({"use_botflux": True}, r"use_botflux open the column, so element_budget_tol=0.01"),
         ({"use_fix_sp_bot": {"H2O": 1e-3}, "element_budget_tol": float("inf")}, None),
-        ({"use_fix_H2He": True}, r"use_fix_H2He open the column"),
-        ({"use_condense": True, "condense_sp": ["H2S"]}, r"use_condense open the column"),
+        ({"use_fix_H2He": True}, None),  # opens H only: O, C and N are still compared
+        ({"use_condense": True, "condense_sp": ["H2S"]}, None),  # leaves H, O, C and N to compare
         ({"use_sat_surfaceH2O": True}, None),  # the pin needs condensation; without it nothing opens the column
+        ({"use_fix_H2He": True, "atom_list": ["H", "O", "C", "N", "Zz"]}, r"atom_list entry 'Zz'"),
         ({"use_condense": True, "condense_sp": ["H2O"], "use_relax": ["NH3"]}, r"use_relax entries \['NH3'\] are not"),
         ({"use_settling": True, "non_gas_sp": ["H2O_l_s"]}, r"non_gas_sp entry 'H2O_l_s' is not in the network"),
         ({"atm_type": "isothermal", "Kzz_prof": "const", "atm_file": None}, None),  # nothing reads the file
@@ -66,6 +67,7 @@ import pytest
         "fix_h2he_finite_budget",
         "condense_finite_budget",
         "inert_surface_h2o_pin",
+        "open_column_unknown_element",
         "relax_outside_condense_sp",
         "settling_unknown_non_gas_sp",
         "isothermal_without_atm_file",
@@ -173,13 +175,16 @@ def test_kinetics_set_matches_sat_set():
     assert set(_SUPPORTED_CONDENSABLES) - set(SUPPORTED_CONDEN_KINETICS) == {"H2S"}
 
 
-@pytest.mark.parametrize(("tol", "refused"), [(1.0e-2, True), (float("inf"), False)])
-def test_escape_opens_the_column(tol, refused):
-    """Escape applies with use_topflux off and moves the element columns, so a finite element budget is refused."""
+@pytest.mark.parametrize(
+    ("species", "tol", "refused"),
+    [(["H", "O", "CO"], 1.0e-2, True), (["H", "O", "CO"], float("inf"), False), (["H"], 1.0e-2, False)],
+)
+def test_escape_opens_the_elements_it_carries(species, tol, refused):
+    """Escape applies with use_topflux off; a finite element budget is refused once only N is left closed."""
     from vulcan3 import make_config
     from vulcan3.runtime_validation import RuntimeConfigError, validate_runtime_config
 
-    cfg = make_config(diff_esc=["H"], element_budget_tol=tol)
+    cfg = make_config(diff_esc=species, element_budget_tol=tol)
     if refused:
         with pytest.raises(RuntimeConfigError, match="diff_esc open the column"):
             validate_runtime_config(cfg)

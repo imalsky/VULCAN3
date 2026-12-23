@@ -586,17 +586,19 @@ def body_fn(
     s_geom = _refresh_geometry(env, s, ymix_after_conden, y_after_conden, do_accept, candidate, it, lane_axis)
 
     # Cumulative element budget: loss_eps misses a slow drain. Accumulate each step's change in the operator-weighted
-    # atom column of the returned state (after renormalisation and bottom pins) on that step's grid (s.dz), over the
-    # fixed t=0 column; a rejected step adds zero. The gate reads it relative to H: the renormalisation's factor is
-    # common to every atom within a layer, so it cancels in X/H where the element ratio is uniform with height and
-    # leaves only a second-order residue elsewhere. Tolerance: element_budget_tol.
+    # column of each element (`composition.budget_columns`: outside the molecules a pin or condensation moves) of the
+    # returned state (after renormalisation and bottom pins) on that step's grid (s.dz), over the fixed t=0 column; a
+    # rejected step adds zero. The gate reads it relative to H, or to the first closed element where H is open: the
+    # renormalisation's factor is common to every atom within a layer, so it cancels in X/H where the element ratio is
+    # uniform with height and leaves only a second-order residue elsewhere. Tolerance: element_budget_tol.
     budget_ref_safe = jnp.where(s.budget_ref == 0.0, 1.0, s.budget_ref)
-    budget_dcol = column_atoms(y_next, s.dz, statics.compo_arr) - column_atoms(s.y_prev, s.dz, statics.compo_arr)
+    budget_dcol = column_atoms(y_next, s.dz, statics.budget_arr) - column_atoms(s.y_prev, s.dz, statics.budget_arr)
     budget_err_next = s.budget_err + jnp.where(s.budget_ref == 0.0, 0.0, budget_dcol / budget_ref_safe)
     budget_drift_next = (1.0 + budget_err_next) / (1.0 + budget_err_next[statics.budget_ref_atom]) - 1.0
     # .inf switches the term off; the drift stays a diagnostic (NaN if the H column is gone).
     if math.isfinite(statics.element_budget_tol):
-        budget_ok_next = candidate & (jnp.max(jnp.abs(budget_drift_next)) < jnp.float64(statics.element_budget_tol))
+        closed_drift = jnp.abs(budget_drift_next[jnp.asarray(statics.budget_closed)])
+        budget_ok_next = candidate & (jnp.max(closed_drift) < jnp.float64(statics.element_budget_tol))
     else:
         budget_ok_next = candidate
 

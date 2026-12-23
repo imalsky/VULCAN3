@@ -117,6 +117,8 @@ def build_statics(integ: OuterLoop, var: types.SimpleNamespace, atm: types.Simpl
         fix_species_wholecol = np.zeros((0,), dtype=bool)
         fix_species_use_relax_top = np.zeros((0,), dtype=bool)
 
+    budget_arr, budget_closed = integ._budget_columns
+
     return _Statics(
         compo_arr=jnp.asarray(integ._compo_arr),
         atom_ini_arr=jnp.asarray(atom_ini_arr),
@@ -144,7 +146,9 @@ def build_statics(integ: OuterLoop, var: types.SimpleNamespace, atm: types.Simpl
         flux_cri=float(integ._cfg.flux_cri),
         geom_conv_tol=float(integ._cfg.geom_conv_tol),
         element_budget_tol=float(integ._cfg.element_budget_tol),
-        budget_ref_atom=integ._atom_order.index("H"),
+        budget_arr=jnp.asarray(budget_arr),
+        budget_closed=budget_closed,
+        budget_ref_atom=budget_closed[0] if budget_closed else integ._atom_order.index("H"),
         drift_tol=float(integ._cfg.drift_tol),
         drift_mix_floor=float(integ._cfg.drift_mix_floor),
         mtol_conv=float(integ._cfg.mtol_conv),

@@ -35,20 +35,30 @@ The former `nega_cut` key is refused with this remedy.
 `diff_esc` lists species with diffusion-limited escape at the top, whether or not `use_topflux` is on (VULCAN 2 applies it
 only with `use_topflux`). The flux `-Dzz y (1/Hp - m g / (N_A k_B T))` of the top layer, in `[-max_flux, 0]`, is refreshed
 on every accepted step; its loss rate goes on the matrix diagonal of every transport scheme, so a strong escape cannot
-drive the top cell negative. Escape opens the column: a non-empty list needs `element_budget_tol: .inf`. No shipped
+drive the top cell negative. Escape opens the column for the element budget (`element_budget_tol`, below). No shipped
 config lists a species (notes "Parity ledger", C38).
 
 `use_atom_conservation` (on in every shipped config, not in VULCAN 2) projects the chemistry RHS and Jacobian so every
 reaction conserves each `atom_list` element, and repairs each Ros2 stage so its element change matches transport and the
-boundary fluxes. Both put the numerical residual on the element's reservoir species in `atom_reservoirs` (element to
-species; every shipped config: `{H: H2, O: H2O, C: CO, N: N2, S: H2S}`, the main carriers of an H2 atmosphere). Pick the
-main carrier of each element, such as CO2 for C in an Earth-like atmosphere: an oversized correction on a reservoir
-holding under 1 % of its element in a layer is dropped. Refused at load: an `atom_list` element with no entry, a species
-outside the network or one that does not carry its element, and a choice whose count matrix is singular (one species named
-for two elements). Entries outside `atom_list` are unused. Both keys are import-frozen, as `atom_list`, so every lane of a
-batch shares them. Switching it off gives VULCAN 2's step; a closed column then drifts in its element totals, which the
-element-budget term of the certificate still judges. Either key changes results (notes "Stage repair and element
-budget").
+boundary fluxes. Both put the numerical residual on the element's reservoir species in `atom_reservoirs` (element to species;
+`{H: H2, O: H2O, C: CO, N: N2, S: H2S}` in every shipped config but Jupiter, whose C is on CH4). Pick the main carrier of
+each element, such as CO2 for C in an Earth-like atmosphere or CH4 in a cold hydrogen one, where a run with C on the trace CO
+can stall at its step cap: an oversized correction on a reservoir holding under 1 % of its element in a layer is dropped.
+Refused at load: an `atom_list` element with no entry, a species outside the network or one that does not carry its element,
+and a choice whose count matrix is singular (one species named for two elements). Entries outside `atom_list` are unused.
+Both keys are import-frozen, as `atom_list`, so every lane of a batch shares them. Switching it off gives VULCAN 2's step; a
+closed column then drifts in its element totals, which the element-budget term of the certificate still judges. Either key
+changes results (notes "Stage repair and element budget").
+
+`element_budget_tol` (1e-2; not in VULCAN 2) ends a run only if the column kept its elements: each element's column, relative
+to H, must be within the tolerance of its value at t = 0. A species that condenses, is pinned (`fix_species`,
+`use_fix_sp_bot`, `use_fix_H2He`) or escapes changes the column by whole molecules, so the budget reads what those molecules
+cannot change. With condensing water that is C, N, S and the hydrogen outside water, H - 2 O. Where H itself is open the
+first closed element of `atom_list` is the reference. A loss of the element a pin or condensation takes shows only through
+the combination: at O/H 0.05, H - 2 O passes a loss of up to 9 % of the O, and with S8 condensing S is not judged at all.
+Boundary-flux files open every element. With fewer than two closed columns there is nothing to compare, and setup asks for
+`.inf`, which switches the term off (the shipped Earth and Jupiter). An atmosphere that is mostly steam holds little hydrogen
+outside water, so its budget is noisy there.
 
 `use_live_plot` (off in every shipped config) redraws a window of `plot_spec`'s mixing ratios against pressure every
 `live_plot_frq` accepted steps, as VULCAN 2's `plot_update` does, with each condensing species' saturation mixing ratio

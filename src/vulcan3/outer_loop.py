@@ -122,6 +122,7 @@ class OuterLoop:
             for a, atom in enumerate(self._atom_order):
                 compo_np[i, a] = float(compo[r_i][atom])
         self._compo_arr = compo_np
+        self._budget_columns = composition.budget_columns(self._cfg)
 
         # Full charge column from compo. Per-run `charge_arr` (zeroed for
         # species outside var.charge_list) is built in _build_statics once
@@ -434,6 +435,11 @@ class OuterLoop:
     def compo_arr(self) -> np.ndarray:
         """Per-species atom counts, shape (ni, n_atoms)."""
         return self._compo_arr
+
+    @property
+    def budget_arr(self) -> np.ndarray:
+        """What the element budget sums per molecule, shape (ni, n_atoms): `composition.budget_columns`."""
+        return self._budget_columns[0]
 
     @property
     def photo_static(self) -> _PhotoStatic | None:

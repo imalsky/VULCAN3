@@ -229,7 +229,7 @@ conv_step: 500  # cap on the steps looked back in the steady-state check (500: c
 # Certificate term with no VULCAN 2 counterpart: end only if the
 # refreshed geometry moved less than this.
 geom_conv_tol: 1.0e-3
-# The column is open (bottom fluxes and pins): no closed element budget to certify.
+# The bottom fluxes open every element: no closed element budget to certify.
 element_budget_tol: .inf
 # Certificate term with no VULCAN 2 counterpart, off by default: end only if no
 # gas column would change by more than drift_tol (relative) if the run went on

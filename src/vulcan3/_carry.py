@@ -128,7 +128,7 @@ class JaxIntegState(NamedTuple):
     budget_ok: jnp.ndarray  # () bool, True only on a candidate step whose column element budget held
     budget_ref: jnp.ndarray  # (n_atoms,) t=0 operator-weighted atom column on the t=0 grid: the budget denominator
     budget_err: jnp.ndarray  # (n_atoms,) accumulated per-step column change / budget_ref, each step on its own grid
-    budget_drift: jnp.ndarray  # (n_atoms,) budget_err relative to H: the certificate's budget operand
+    budget_drift: jnp.ndarray  # (n_atoms,) budget_err relative to the reference element: the budget operand
     drift_proj: jnp.ndarray  # () float64, largest projected relative gas-column change; 0 with drift_tol off
     drift_where: jnp.ndarray  # () int32, species index of drift_proj
 
@@ -239,8 +239,10 @@ class _Statics(NamedTuple):
     slope_min_floor: float  # s^-1
     flux_cri: float
     geom_conv_tol: float  # certificate: max relative move of the refreshed geometry
-    element_budget_tol: float  # certificate: max cumulative column element drift
-    budget_ref_atom: int  # column of compo_arr the budget is measured against (H)
+    element_budget_tol: float  # certificate: max cumulative column drift of a closed element
+    budget_arr: jnp.ndarray  # (ni, n_atoms) what the budget sums: composition.budget_columns
+    budget_closed: tuple[int, ...]  # its columns that no pin, flux or condensation changes, the reference first
+    budget_ref_atom: int  # the column the budget is measured against (H where it is closed)
     drift_tol: float  # certificate: max projected relative gas-column change; inf = off
     drift_mix_floor: float  # gases below this fraction of the gas column are not counted in the drift term
     mtol_conv: float

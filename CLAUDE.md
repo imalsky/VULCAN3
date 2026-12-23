@@ -113,8 +113,9 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
   keeps failing at `dt_min` (under an outer jit the caller calls `raise_if_frozen`). The certificate adds a geometry
   term and an element-budget term to VULCAN 2.0's, both inert below `count_min` (notes "Certificates", "Stage repair and
   element budget"). Geometry is refreshed on every certificate candidate whatever `update_frq` says and judged by
-  `geom_conv_tol`; the budget is relative to H, never the absolute column, and `loss_eps` is no substitute. An
-  open column (boundary fluxes, escape, condensation, bottom or fix_species pins) sets `element_budget_tol: .inf`.
+  `geom_conv_tol`; the budget is relative to H, never the absolute column, and `loss_eps` is no substitute. In
+  an open column (escape, condensation, bottom or fix_species pins) it judges what those cannot change
+  (`composition.budget_columns`); with boundary fluxes, or fewer than two such columns, set `element_budget_tol: .inf`.
   `outer_loop.certificate_failures` is empty exactly when `conv_normal` holds.
 - `vulcan3.conv_normal(final, cfg)` exports the whole certificate; a consumer calls it, never a copy. Every shipped run
   converges on the loose branch: quote the realised `longdy` next to any "converged" claim.
