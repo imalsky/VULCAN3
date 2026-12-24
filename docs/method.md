@@ -136,5 +136,9 @@ row; one more VJP gives `dL/dp` for an input pytree.
   read it as a ranking.
 - A reversible row's detailed-balance perturbation is the pair sum `g[fwd] + g[rev]`; `info["pair_antisym"]` near 1 is not an
   error signal.
+- The first call compiles the reverse-mode map, and on CPU that compile can set the peak memory. For the WASP-39b column with
+  the 2025 sulfur network (150 layers, 93 species), one 16 GB, 4-core machine compiled it in 3.4 minutes with a 7.2 GB peak
+  under JAX 0.6.2; under JAX 0.8.2 it had not finished after 34 minutes and had reached 12.6 GB. If the compile stalls or runs
+  out of memory, use JAX 0.6.2. Versions between the two were not tested.
 
 The recipe is `examples/grad_reverse_example.py`.
