@@ -147,6 +147,53 @@ supported_inputs:
       and one added history comment line; every other row is identical.
       The Jupiter config reads it.
 
+  thermo/NCHO_earth_photo_network.txt:
+    sha256: 1666309775b9ec3964faf414ad8365bf2b7ac949764b9150c8eda465ca6124b1
+    oracle: vulcan2_ncho
+    diverges: [low_t_reverse_rates, earth_peroxy_rates]
+    note: >-
+      The vulcan2_ncho revision's file with `NH3 + CH -> NH2 + CH2` removed
+      (low_t_reverse_rates), the rows of earth_peroxy_rates, the id column
+      renumbered and one history comment line. No sulfur; O2-rich air at
+      Earth temperatures. No shipped config selects it.
+
+  thermo/PHO_full_photo_network.txt:
+    sha256: 41e970b3e13e16e65e62dd0727e8f5e401fb76ab5723851864f11408618df899
+    oracle: vulcan2_ncho
+    diverges: [pho_lee2024_rates, earth_peroxy_rates]
+    note: >-
+      The vulcan2_ncho revision's file with two rows as published in Lee et al.
+      (2024) (pho_lee2024_rates), the HO2 + HO2 and OH + OH + M rows of
+      earth_peroxy_rates, the id column renumbered and one history comment
+      line. The only vendored network with phosphorus. No shipped config
+      selects it.
+
+  thermo/NCHO_photo_network_lowT.txt:
+    sha256: 24e34e9b4330aaeb0196d1cd8e15172d1b8b9341dde56a0a2f17bcb722481f72
+    oracle: vulcan2_ncho
+    diverges: [low_t_reverse_rates]
+    note: >-
+      The vulcan2_ncho revision's file with the low_t_reverse_rates rows, the id
+      column renumbered and one history comment line. The older of the two
+      low-temperature networks; NCHO_photo_network_lowT_Jupiter.txt is the
+      newer. No shipped config selects it.
+
+  thermo/SNCHO_photo_network_2024.txt:
+    sha256: e56a057b8003b9e51057d38171c29c79a2abd19af991e3667092725a6376e8fd
+    oracle: vulcan2_ncho
+    diverges: [low_t_reverse_rates]
+    note: >-
+      The vulcan2_ncho revision's file with the low_t_reverse_rates rows, the id
+      column renumbered and one history comment line. The revision before
+      SNCHO_photo_network_2025.txt: no H2CS, so no S + CH3 sink for CH4. No
+      shipped config selects it.
+
+  thermo/CHO_thermo_network.txt:
+    sha256: 82d9917ac7eb39864bb8f370b824c5720bb45d4a03360984c1a7eb13ba4959f4
+    oracle: vulcan2_ncho
+    note: >-
+      The vulcan2_ncho revision's file unchanged. No shipped config selects it.
+
   atm/BC_top_Jupiter.txt:
     sha256: 0d5da84809357b48fcb95a79f0d249be313424962daadc079a02fee49c472d9b
     oracle: vulcan2_ncho
@@ -343,6 +390,9 @@ intentional_divergences:
       - thermo/SNCHO_photo_network_C3.txt
       - thermo/SNCHO_DMS_photo_network_Tsai2024.txt
       - thermo/TiSNCHO_photo_network.txt
+      - thermo/NCHO_earth_photo_network.txt
+      - thermo/NCHO_photo_network_lowT.txt
+      - thermo/SNCHO_photo_network_2024.txt
     reactions:
       - "NH3 + CH -> NH2 + CH2: removed (upstream 39f1906)"
       - "HNCO + M -> H + NCO + M: product M added (upstream a68d715)"
@@ -361,6 +411,39 @@ intentional_divergences:
       collision limit on rates (C30) bounds their low-T reverses. A model choice,
       not a measured correction, for the rows upstream left in place.
     recorded_in: tools/audit_master_parity.py::KNOWN_THERMO_DIVERGENCES; tests/oracle.py::ORACLE_DATA_DELTAS
+
+  earth_peroxy_rates:
+    files:
+      - thermo/NCHO_earth_photo_network.txt
+      - thermo/PHO_full_photo_network.txt
+    reactions:
+      - "CH3 + O2 + M -> CH3O2 + M: 1.188E-23 T^-3 / 1.299E-15 T^1.2, NCHO_earth only"
+      - "OH + OH + M -> H2O2 + M: 6.05E-29 T^-0.76 / 1.24E-10 T^-0.37; added to NCHO_earth (upstream's 8.2020 edit adds the reaction)"
+      - "HO2 + HO2: a two-body row and a + M row, the pair CHO_photo_network.txt carries"
+      - "O_1 + CO -> CO2: added to NCHO_earth (upstream 8.2020)"
+    reason: >-
+      Upstream writes the (T/298)^n coefficients of CH3 + O2 + M without the
+      298^-n factor, so k0 is 2.6e7 too low (4.49e-31 cm6/s is the 298 K
+      value). OH + OH + M follows a NIST record that divides by the factor
+      twice: k0 is 1.0e-32 cm6/s at 300 K against 6.9e-31 in Atkinson et al.
+      (2004); the converted row gives 7.9e-31 (inferred from the size, Baulch
+      et al. 1992 not opened). HO2 + HO2 has a two-body and a pressure-dependent
+      path whose rates add (Atkinson et al. 2004); one falloff row takes the
+      smaller, 4x low at 298 K and 1 atm. NCHO_full and SNCHO_full still carry
+      upstream's CH3 + O2 + M and OH + OH + M rows.
+    recorded_in: tools/audit_master_parity.py::KNOWN_THERMO_DIVERGENCES
+
+  pho_lee2024_rates:
+    files: [thermo/PHO_full_photo_network.txt]
+    reactions:
+      - "PH3 + M -> PH2 + H + M: replaced by H + PH2 + M -> PH3 + M, 4.320E-24 T^-2.1662 exp(-211.18/T) / 1.220E-10 T^0.2 exp(8.013/T) (R329)"
+      - "H + PH + M -> PH2 + M: 2.910E-28 T^-1.1 exp(-94.5/T) / 7.980E-11 T^0.222 exp(-0.535/T) (R341)"
+    reason: >-
+      The file predates the published network of Lee et al. (2024), which
+      differs from it in these two thermal rows. The old PH3 + M low-pressure
+      rate is about 1e11 times the one Mulvihill et al. (2020) measured at
+      1500 K; the published row is about 5 times it.
+    recorded_in: tools/audit_master_parity.py::KNOWN_THERMO_DIVERGENCES
 
   one_sided_m:
     files:
@@ -394,8 +477,8 @@ intentional_divergences:
       the file's HF298). The readers take the first two sets as the
       T < 1000 K and T >= 1000 K fits, so HNO3 ran on the below-200 K fit
       below 1000 K (Cp/R 19.8 instead of 8.67 at 500 K) and on the
-      200-1000 K fit above. VULCAN-JAX drops the below-200 K set. Only
-      NCHO_full_photo_network and SNCHO_DMS_photo_network_Tsai2024 carry HNO3.
+      200-1000 K fit above. VULCAN-JAX drops the below-200 K set. NCHO_full,
+      SNCHO_full, NCHO_earth and the two SNCHO_DMS networks carry HNO3.
     recorded_in: tests/oracle.py::ORACLE_DATA_DELTAS
 
   ch3sch2_thermo:

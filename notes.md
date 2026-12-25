@@ -298,7 +298,7 @@ Inputs and data
   upstream also fixed), C4, C5, C6, C7, C12, C14 (networks renumbered), C20 (both
   sides), P18, C25-C28 (low-T reverse rows, HNCO + M, N(2D), sulfur masses; the
   oracle copy gets the same files, `tests/oracle.py::ORACLE_DATA_DELTAS`), C31, C32
-  and C36 (the HNO3 and CH3SCH2 NASA-9 files; the oracle copy gets the same files).
+  and C36 (the HNO3 and CH3SCH2 NASA-9 files; the oracle copy gets the same files), C40.
 - Collision limit C30: rate fits extrapolated far from their range give
   super-collisional rates ("Parity ledger").
 - Gravity is `G Mp / Rp^2`; no `gs` knob. `HD189*.yaml` ship the VULCAN 2
@@ -325,10 +325,19 @@ Refused or not ported (no physics change)
   and Jupiter examples carry 7 refused keys (`gs`, `ode_solver`, `nega_cut`, `gibbs_text`, `fastchem_met_scale`,
   `use_print_delta`, `fix_species_time`; the last is never read by VULCAN 2) and 13 display-only keys, of which
   `use_live_plot` and `live_plot_frq` are read (the CLI's live mixing-ratio window) and the other 11 warn and are dropped.
-- Not vendored (only what a config, test or consumer reads): VULCAN 2's other networks (NCHO_earth, oxidising, CHO
-  thermo, SNCHO_2024, PHO_full, Venus), atm files (Venus, wasp63b, Teq_500, HD189_ter, Mars BCs),
-  six stellar spectra, 174 of 300 NASA-9 files and the cross sections of non-network elements. NASA-9 data is read
-  beside the network file, so a network path into a VULCAN 2 tree sets up [M, PHO_full].
+- Networks no config selects, kept for a caller to pick by path (`network:`): NCHO_earth (O2-rich air, no sulfur), PHO_full
+  (the only one with phosphorus), CHO_thermo, NCHO_lowT, SNCHO_2024 (before 2025: no H2CS, so no S + CH3 sink, and CH4
+  at 0.35 mbar on W39b is 5.9 dex above the 2025 network's). NCHO_earth lacks CH3CN, which `atm/BC_bot_Earth.txt`
+  names: drop that row. PHO needs `P_H`; the solar table's phosphorus is 1e6 too low for it. Against the pinned VULCAN 2
+  on the same file, worst gas above 1e-10 [M]: CHO_thermo 0.009 dex, NCHO_lowT 7e-5 dex (HD189), SNCHO_2024 0.004 dex
+  (W39b), PHO 0.05 dex at pressures above 1e-6 bar (HD189; its two runs start from mixtures with 11% different He).
+- Not vendored: VULCAN 2's oxidising network (CH3OOH has no loss row: in O2-rich air it fills 78% of the column [M]) and
+  its Venus network (its photolysis block does not parse; the newer upstream file has no SO or SO2 photolysis and no
+  chlorine); atm files (Venus, wasp63b, Teq_500, HD189_ter, Mars BCs), six stellar spectra, the NASA-9 files and cross
+  sections of species no vendored network carries. NASA-9 data is read beside the network file, so a network path into
+  a VULCAN 2 tree sets up [M].
+- NCHO_full in O2-rich air is unphysical: CH3O2 has no sink there and reaches 28% of the gas [M, dry Earth column]. Use
+  NCHO_earth or SNCHO_full.
 - Non-network elements: upstream's `use_other_ele` + `fastchem_met_scale` (gas-only FastChem, then the species outside
   the network dropped layer by layer) is not ported. The opt-in `sequestered_frac` (e.g. `{O: 0.2, S: 0.1}`, default `{}`)
   removes a fixed fraction of a network element from the EQ seed's elemental vector instead: silicates take O, FeS takes
@@ -498,6 +507,7 @@ A. Upstream errors corrected in the port
 | C36 | CH3SCH2 NASA-9 file holds the ethylthiyl isomer CH3CH2S (the raw Burcat entry `C2H5S ethyl thio radical CH3CH2S*`, Hf298 23.324 kcal/mol; the table has no CH3SCH2 entry) | `thermo/NASA9/CH3SCH2.txt` | rebuilt as a NASA-9 fit of the RMG-database SulfurLibrary table for CH3-S-CH2 (Hf298 33.53 kcal/mol, S298 71.55 cal/mol/K, Cp at 300-1500 K) by `tools/ch3sch2_thermo/make_nasa9_file.py`; `ch3sch2_thermo`, declared | G +9.5 to +8.8 kcal/mol at 200-400 K; K2-18b 1876 -> 1956 steps; the two DMS networks only; sizes in "Earth and K2-18b" | no (the three pinned clones carry the same file) |
 | C38 | diffusion-limited escape: the RHS adds the flux only under `use_topflux` (Earth and HD209 listed escape that did nothing), the upwind Jacobians add `top_flux/y` with no RHS term and too large by `dzi[-1]`, the central ones none, and a heavy species could get an inward flux | `op.py:1487-1490`, `:1686-1689`, `:2102-2107`, `:2426-2431`; refresh `op.py:989-993` | escape applies whenever `diff_esc` is set; `atm_refresh.update_phi_esc_jax` clips the flux to [-max_flux, 0] and runs on every accepted step; `_ros2_stages` puts `top_flux/(y_top dzi)` on the diagonal of every scheme and scales the stage-2 flux by `yk2`; a listed species opens the column (`_validate_open_column`); `test_escape_is_a_first_order_loss_at_the_top`; no oracle case exercises escape (`test_default_master_parity` case 2 dropped its inert H escape) | none shipped: Earth and HD209 now ship `diff_esc: []`, which their inert lists equalled; real escape on either is a science change not made | no |
 | C39 | surface values (`use_fix_sp_bot`, the H2/He pin) are reset after each step only: the implicit solve lets the cell drain, and once dt nears the time transport takes to empty the bottom layer the column above is solved against the drained cell, then certifies | `op.py:2935-2956`; the row's error is dropped there (`delta[0] = 0`) | `_loop_body._held_cells` puts the cells in the step's `fix_mask`, and `_adjoint_core._make_body_map` holds the same cells and pins before the balance, one runner step to round-off; the reset after the step stays; `test_surface_pin_held.py`; the oracle copy is unchanged, since no oracle case pins the surface | shipped Earth 0.003 dex median, 0.15 at most (H2O_l_s in layer 1), 11156 -> 11179 steps; Earth with CH4 and CO fixed at the surface +25% and +42% in their columns ("Earth and K2-18b") [M] | no |
+| C40 | (T/298)^n fits written without the 298^-n factor: CH3 + O2 + M (k0 2.6e7 low) and OH + OH + M (75x low at 300 K; its NIST record divides twice [I]); HO2 + HO2 as one falloff row where its two paths add (4x low at 298 K, 1 atm); in PHO, PH3 + M about 1e11 times the measured 1500 K rate and H + PH + M, neither as in Lee et al. (2024) | `NCHO_earth_photo_network.txt`, `PHO_full_photo_network.txt`; CH3 + O2 + M and OH + OH + M also in `NCHO_full_photo_network.txt` and `SNCHO_full_photo_network.txt` | corrected in NCHO_earth and PHO_full only; `earth_peroxy_rates`, `pho_lee2024_rates`, declared; NCHO_full and SNCHO_full keep upstream's rows | NCHO_earth in the Earth column: O3 column +0.8%, H2O2 up to 5 dex above 1 mbar; PHO on HD189: PH3 -2.7 dex at 0.02 bar, 806 -> 736 steps; CH3 + O2 + M alone in SNCHO_full moves shipped Earth's CH3NH2 by -6.8 dex (3e-10 to 5e-17) and other gases above 1e-10 by at most 0.16 dex, 11204 -> 8794 steps [M] | OH + OH + M added to NCHO_earth, 8.2020 |
 | L1 | `diffdf_settling_vm` drops the `vm` drift at the bottom interface | `op.py:1845-1848` | consistent; `test_diffusion`; silent | one cell, `use_settling` only | no |
 | L2 | vm_branch setup `vm` rolls a 2-D array without `axis=0` | `vulcan3_vm_branch/build_atm.py:803` | `axis=0`; silent | 5e-10 at step 2 | no |
 | P18 | `sflux-GJ1214.txt` pads 133.75-181.55 nm with 464 zero rows | `atm/stellar_flux/sflux-GJ1214.txt` | upstream's regenerated file, `gj1214_upstream_regenerated`; declared | 0 shipped; regeneration lowers every flux 1.392x | bb9255b1 |
@@ -774,7 +784,7 @@ only within a block, so on imposed large dt its relative residual blows up where
 - The electron, pinned in every layer under `use_ion`, carries no conserved atom, so its pin changes nothing in the
   repair. Every network row must
   conserve each element and the charge at load (`composition.refuse_unbalanced_rows`, VULCAN 2's
-  `make_chem_funs.py:727-747`): an unbalanced row would otherwise load and the projection would hide it. All 13
+  `make_chem_funs.py:727-747`): an unbalanced row would otherwise load and the projection would hide it. All
   loadable vendored networks balance [M]. Gates unchanged on `fast` and `reference` [M].
 - Reservoir choice and the species split [M, daw CPU, one core, `776ca9b`, `scratch/repair_split/` there; the
   projection kept on H2S, the repair's sulfur reservoir swapped, `element_budget_tol: .inf`, each run at its own

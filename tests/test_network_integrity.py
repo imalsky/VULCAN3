@@ -395,3 +395,15 @@ def test_a_row_that_loses_atoms_is_refused_with_its_equation():
     stoich[i, 0] = 0.0
     with pytest.raises(ValueError, match=rf"row {i} .*do not conserve|do not conserve.*row {i} "):
         composition.refuse_unbalanced_rows(replace(net, product_stoich=stoich), counts, names)
+
+
+@pytest.mark.parametrize("path", _SHIPPED_BALANCE_NETWORKS, ids=os.path.basename)
+def test_every_species_of_a_shipped_network_has_its_data_files(path):
+    """A network whose NASA-9 or cross-section files were left out loads as a file and stops at setup."""
+    net, _ = _parse_quietly(path)
+    thermo = Path(path).parent
+    no_nasa9 = [sp for sp in net.species if not (thermo / "NASA9" / f"{sp}.txt").is_file()]
+    photo_species = sorted({sp for sp, _ in net.pho_rate_index})
+    no_cross = [sp for sp in photo_species if not (thermo / "photo_cross" / sp / f"{sp}_cross.csv").is_file()]
+    assert not no_nasa9, f"no NASA-9 file for {no_nasa9}"
+    assert not no_cross, f"no cross-section file for {no_cross}"

@@ -53,6 +53,8 @@ _LOW_T_REVERSE_ROWS = (
     "N + CS -> S + CN",
     "HNCO + M -> H + NCO",
 )
+# Rows corrected or added in the two networks that carry them (science_sources.yaml earth_peroxy_rates).
+_PEROXY_ROWS = ("HO2 + HO2", "OH + OH + M")
 # Composition rows whose mass disagrees with the file's own atomic masses
 # (sulfur_compose_masses): CS, CS2, COS, HCS ("CS " also matches "HCS ").
 # Network files carrying master's CH2CN + H + M correction (k0 1.00E-29,
@@ -67,7 +69,11 @@ KNOWN_THERMO_DIVERGENCES: dict[str, tuple[str, ...]] = {
     "SNCHO_DMS_photo_network_Tsai2024.txt": ("CH2CN + H + M -> CH3CN + M", *_LOW_T_REVERSE_ROWS),
     "NCHO_photo_network.txt": _LOW_T_REVERSE_ROWS,
     "NCHO_photo_network_lowT_Jupiter.txt": _LOW_T_REVERSE_ROWS,
+    "NCHO_photo_network_lowT.txt": _LOW_T_REVERSE_ROWS,
+    "SNCHO_photo_network_2024.txt": _LOW_T_REVERSE_ROWS,
     "SNCHO_full_photo_network.txt": ("HNCO + M -> H + NCO",),  # one_sided_m
+    "NCHO_earth_photo_network.txt": ("CH3 + O2 + M", "O_1 + CO -> CO2", *_PEROXY_ROWS, *_LOW_T_REVERSE_ROWS),
+    "PHO_full_photo_network.txt": ("PH3 + M", "H + PH2 + M", "H + PH + M", *_PEROXY_ROWS),  # pho_lee2024_rates
 }
 
 # eps Eri flux: master's sflux-epseri.txt is low by R_star^4 because the formula
