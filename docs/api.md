@@ -79,3 +79,5 @@ These are the objects' own attributes and modules, not aliases, and may change. 
 `steady_state_grad.LGMRES_*` are removed: rebinding them never reached the solve, whose settings live in `_adjoint_core`.
 `steady_state_grad.PHOTO_RECOMPUTE_AUTO` and the `photo_recompute_k="auto"` spelling are removed: they meant the same as
 `None`, the default.
+`steady_state_grad.BODY_MAP_DT` is removed, and `body_dt` is required: pass the run's final time step,
+`body_dt=float(final.dt)`.

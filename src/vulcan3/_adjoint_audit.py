@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ._adjoint_core import _FP_ERR_WARN, _TOP_K, BODY_MAP_DT, BodyTerms, _check_body_dt, _clip_dead_mask, _make_body_map
+from ._adjoint_core import _FP_ERR_WARN, _TOP_K, BodyTerms, _check_body_dt, _clip_dead_mask, _make_body_map
 from .phy_const import UNDERFLOW_DENOM as _UNDERFLOW_DENOM
 
 if TYPE_CHECKING:
@@ -211,7 +211,7 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
     loss_fn: Callable[[jnp.ndarray], jnp.ndarray] | None = None,
     photo_recompute_k: Callable[[jnp.ndarray], jnp.ndarray] | None = None,
     body_terms: BodyTerms | None = None,
-    body_dt: float = BODY_MAP_DT,
+    body_dt: float | None = None,
     print_report: bool = True,
 ) -> dict[str, Any]:
     """Scan a run for physics the adjoint's body map drops, before trusting it.
@@ -258,8 +258,8 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
         `use_photo` is an error finding).
     body_terms : BodyTerms or None, optional
         Condensation, fix_species and bottom-pin terms of the body map, from `make_body_terms`.
-    body_dt : float, optional
-        Probe step of the body map, s.
+    body_dt : float
+        Step of the body map, s: the run's final time step, `float(final.dt)`. Required.
     print_report : bool, optional
         Log the report at INFO level.
 
@@ -270,7 +270,7 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
         warnings do not clear it), `max_rel_defect`, `fp_err_global`, `worst_cells`, `loss_footprint_defect` (None
         without `loss_fn`), `n_clip_dead_excluded` and `clip_dead_worst_defect`.
     """
-    _check_body_dt(body_dt)
+    body_dt = _check_body_dt(body_dt)
     findings = _adjoint_scope_findings(cfg, final_state, photo_recompute_k, body_terms)
 
     # Stale-geometry check: the body map must see the same refreshed fields
@@ -365,8 +365,9 @@ def audit_adjoint_scope(  # noqa: C901 (four checks in order)
                     "message": f"max per-cell fixed-point defect "
                     f"{max_rel_defect:.2e} {where} (global fp_err "
                     f"{fp_err_global:.2e}): an O(1) move under one probe step "
-                    "cannot be convergence creep: the map the runner "
-                    "actually iterates includes a process (pin, conden "
+                    "cannot be convergence creep: either body_dt is not the "
+                    "run's final time step, float(final.dt), or the map the "
+                    "runner actually iterates includes a process (pin, conden "
                     "clamp, charge balance) this body map does not. See the "
                     "findings above and worst_cells.",
                 }

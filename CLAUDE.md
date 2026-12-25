@@ -122,8 +122,9 @@ python tools/audit_master_parity.py --master $VULCAN_MASTER_DIR
 - A forward-mode tangent is certified by `OuterLoop.run_jvp`, not by `jax.jvp(runner)`; pass the direction in
   finite-difference-step units. Never a step floor on a differentiated map.
 - Differentiate the inner `integ.runner`, never `OuterLoop.__call__`. Reverse mode at the converged state is
-  `steady_state_reaction_sensitivity` (the renormalised map `steady_state_grad.SOLVER_MAP`, default `BODY_MAP_DT`); on
-  photo columns pass `photo_recompute_k=make_photo_recompute_k(integ.photo_static, final)` (notes "Adjoint record"). Run
+  `steady_state_reaction_sensitivity` (the renormalised map `steady_state_grad.SOLVER_MAP`) at
+  `body_dt=float(final.dt)`; on photo columns pass
+  `photo_recompute_k=make_photo_recompute_k(integ.photo_static, final)` (notes "Adjoint record"). Run
   `audit_adjoint_scope` before trusting a gradient on a non-default config; never weaken it to pass a state.
 - T-profile gradients rebuild `k_arr` via `rates_jax.build_rate_array` and the structure via `atm_setup.mu_dz_g_jax` /
   `atm_refresh.update_mu_dz_jax` and `atm_jax.mol_diff`.

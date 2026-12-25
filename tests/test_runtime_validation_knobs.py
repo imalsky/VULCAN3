@@ -296,7 +296,7 @@ def _adjoint_n_solves_below_one(_tmp_path, _monkeypatch):
 
     steady_state_reaction_sensitivity(
         lambda y: y.sum(), jnp.ones((2, 2)), jnp.ones((3, 2)), None, None, compo_array=jnp.ones((2, 1)),
-        dz=jnp.ones((2,)), n_solves=0,
+        dz=jnp.ones((2,)), body_dt=1e7, n_solves=0,
     )  # fmt: skip
 
 

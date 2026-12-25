@@ -909,8 +909,14 @@ C21 (geometry), C22 (tangent) and C37 (column drift); C23 is in "Stage repair an
   production/loss ~1e28; >= 8 eigenvalues outside the unit circle). The shipped route needs log-abundance coordinates,
   QR deflation of the atom-count left-null vectors and LGMRES on the renormalised Ros2 solver map
   (`steady_state_grad.SOLVER_MAP = "renorm"`, the only map: HD189 CH4 6.6% -> 0.7%, HD209 r121 35% -> 1.1%).
-- `body_dt` (HD189 CH4 r13 vs FD -0.565): 1e6 diverges; 3e6 has a 27.6%
-  slow-mode bias; 1e7 (default) 0.3-6.0%, mean 3.5%; 1e8 0.5-20.6%; >= 3e8 garbage.
+- `body_dt` is the run's final time step, `float(final.dt)`, required (the old default 1e7 failed the audit on three of
+  four cases). It is the controller's next proposal: 5.8e-7 (HD189) and 4.3e-6 (W39b) relative from the last step taken
+  [M]. The post-step rebalance rescales the top layer by 41% per 2e6 s step on W39b, so the fixed point moves with the
+  step. Worst cell defect at the final time step, then at 1e7 (error above 0.3) [M]: HD189 (3.8e4 s) 4e-6, 1.9; HD209
+  (1.9e5) 8e-4, 0.90; W39b (2.0e6) 6e-3, 0.35; K2-18b (1.8e6) 0.08, 0.19. HD189 CH4 at layer 75 vs re-converged runs:
+  under 1% on four rates at the final time step; at 1e7 NH3 photolysis 17%, H + H + M 5% [M]. Photo-off r13 vs FD
+  -0.565: -0.567 at the final time step (1.1e5), -0.568 at 1e6, -0.582 at 1e7, -0.596 at 1e8 [M]; an older build
+  diverged at 1e6 and read 27.6% off at 3e6.
 - `photo_recompute_k`: W39b `OH + H2 -> H2O + H` frozen-J error 11.2-13.0% -> 0.2%. `None` (the default) means no
   feedback and raises on active photolysis rows (`None` is accepted photo-off for the JWST tool's `adjoint_diag.py`).
   `make_photo_recompute_k` takes the runner's mixing ratio, over the gas species when `non_gas_sp` is set; the audit's
@@ -1492,7 +1498,7 @@ network's elements. The oracle copy keeps the C30 limit through `ORACLE_CODE_DEL
 the declared-defect mechanism, and `test_gibbs` at 1e-8 is the check that the copy's
 arithmetic and `apply_collision_limit` agree.
 Fixed numbers: the loose-branch slope threshold (`slope_min_*`) and the photolysis window are config keys at VULCAN
-2's values; `ag0`, the thermal-diffusion factors, the Dzz fits, `K_COLL`, `_ATOM_RESERVOIRS`, `BODY_MAP_DT`,
+2's values; `ag0`, the thermal-diffusion factors, the Dzz fits, `K_COLL`, `_ATOM_RESERVOIRS`,
 `_LOWT_SENTINEL` and the 1 bar `Rp` anchor stay fixed, each with its reason in the code; the NASA-9 200-6000 K
 range warns only. A `$VULCAN3_*` value that replaces what a loaded config file names logs a warning (not at the
 packaged default's load) and is never refused.
@@ -1649,7 +1655,8 @@ Adjoint and tangents
 - LSQR pseudoinverse of `J^T` (`istop=7`, gradient ~0); a raw Neumann fixed-point adjoint (body map not a contraction, |lambda| 2.66).
 - Restarted GMRES(300), un-restarted GMRES(2500), GCROT, LSMR: oscillate, break down, blow up, FP-dead.
 - A left preconditioner or `reg` tuning instead of the solver map (cond(M) ~3e20); orthogonal deflation of slow modes (biases); one-sided eigendeflation (resid 21, non-normal).
-- `body_dt` >= 3e8, <= 1e6 or 1e11 (resid 1e57); 3e6 only when determinism beats a 28% slow-mode bias.
+- A fixed `body_dt` (1e7), or settling the state at it: 60 steps leave a 0.3-0.4 defect on HD189 and HD209.
+  >= 3e8: garbage; 1e11 (now refused): resid 1e57.
 - Tightening `yconv` for adjoint accuracy (7.0 / 6.3 / 8.4% at 1e-2 / 1e-3 / 1e-4; the bare map was the cause); `renorm_td` (0.7% -> 2.5%); reading `pair_antisym` ~1 as "gradient wrong".
 - A tangent restarted from zero at the exit dt, or the fixed-point IFT solve, instead of path-following `run_jvp`: 50-500x off re-converged FD.
 - Stop-gradient on the adaptive timestep: full-integration Kzz error 1.27e-4 -> 0.388 with identical primals.

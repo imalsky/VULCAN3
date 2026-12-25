@@ -131,7 +131,12 @@ row; one more VJP gives `dL/dp` for an input pytree.
 - Only `ros2_step (+ renorm) (+ photo recompute)` and optional `body_terms` are linearised. Run `audit_adjoint_scope` on the
   converged run first.
 - On a photo-on column pass `make_photo_recompute_k(...)`, so the operator carries `dJ/dy`.
-- `body_dt` is an adjoint-only probe step: scan `BODY_MAP_DT_CANDIDATES`.
+- `body_dt` is the time step of `G`, and it is required: pass the run's final time step, `body_dt=float(final.dt)`. After
+  each step the runner rescales every layer to its hydrostatic density, so the steady state depends on the step: probe it at
+  the run's own. `final.dt` is the step the solver proposes next; it matched the last one taken to 5e-6 (relative) on
+  HD 189733 b and WASP-39 b. It ranges from 4e4 s (HD 189733 b) to 2e6 s (WASP-39 b) in the shipped hot-Jupiter cases. Probed
+  at 1e7 s, both states fail `audit_adjoint_scope`, and the NH3 photolysis score for CH4 on HD 189733 b is 17% off
+  re-converged runs, against under 1% at the final time step.
 - The gradient is a twin-ensemble mean; `info["ensemble_spread"]` is the magnitude error bar. With a large residual or spread,
   read it as a ranking.
 - A reversible row's detailed-balance perturbation is the pair sum `g[fwd] + g[rev]`; `info["pair_antisym"]` near 1 is not an

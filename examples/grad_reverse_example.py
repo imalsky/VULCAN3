@@ -4,10 +4,15 @@
 # directional rate-table row in one adjoint solve; finite differences would
 # need one re-converged run per row. It linearizes the hydrostatic-
 # renormalized map the runner iterates and averages an ensemble of twin
-# solves (default n_solves=3, body_dt=1e7); the printed twin spread is a
-# stability diagnostic. Rows are k-only: for a detailed-balance perturbation
-# of a reversible reaction, sum its forward and reverse rows. Forward mode
+# solves (default n_solves=3); the printed twin spread is a stability
+# diagnostic. Rows are k-only: for a detailed-balance perturbation of a
+# reversible reaction, sum its forward and reverse rows. Forward mode
 # (grad_jvp_example.py) stays the route for a single row.
+#
+# `body_dt` is the time step of that map. On a run of your own pass its final
+# time step, `body_dt=float(final.dt)`. This fixture was settled at 1e8 s; the
+# example solves at 1e7 s, the step of the finite-difference regression test
+# (tests/test_steady_state_reaction_sensitivity.py).
 #
 # Needs tests/data/adj_state_hd189.npz (gitignored): build it with
 # `python tests/_gen_adj_state.py hd189`. The first call pays a one-time
@@ -83,6 +88,7 @@ def main() -> int:
         net,
         compo_array=compo,
         dz=dz,
+        body_dt=1e7,
         return_info=True,
     )
     grad = np.asarray(dLdlnk)

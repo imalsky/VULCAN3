@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 from ._adjoint_audit import audit_adjoint_scope
 from ._adjoint_core import (
     _TOP_K,
-    BODY_MAP_DT,
     N_SOLVES_DEFAULT,
     SOLVER_MAP,
     BodyTerms,
@@ -43,7 +42,6 @@ from ._adjoint_core import (
 )
 
 __all__ = [
-    "BODY_MAP_DT",
     "BODY_MAP_DT_CANDIDATES",
     "N_SOLVES_DEFAULT",
     "SOLVER_MAP",
@@ -61,12 +59,8 @@ __all__ = [
 # renormalized Ros2 step the runner iterates, so y_star is a tight fixed
 # point of it.
 
-
-# Probe step (s) for the adjoint body map. Adjoint-only: never touches the
-# forward model; it sets how one probe step weights each chemical mode
-# (weight ~ dt/tau for slow modes; FP-noise amplification grows with dt).
-# The usable window is column/network-dependent: scan a few values and keep
-# the lowest-residual, low-spread solution.
+# Steps (s) to scan with `audit_adjoint_scope` on a saved state whose final time step is not known. The steady state
+# depends on the step, and a run's own, `float(final.dt)`, can lie below all of these.
 BODY_MAP_DT_CANDIDATES = (3e6, 1e7, 3e7, 1e8)
 
 # steady_state_input_sensitivity: warn when rebuild(p0) reproduces the converged (k_arr, atm) only to this relative
@@ -86,7 +80,7 @@ def steady_state_reaction_sensitivity(
     *,
     compo_array: jnp.ndarray,
     dz: jnp.ndarray,
-    body_dt: float = BODY_MAP_DT,
+    body_dt: float | None = None,
     photo_recompute_k: PhotoRecomputeArg = None,
     body_terms: BodyTerms | None = None,
     n_solves: int = N_SOLVES_DEFAULT,
@@ -101,10 +95,9 @@ def steady_state_reaction_sensitivity(
     magnitude error bar.
 
     Accuracy is limited by the linear solve and by the finite-tolerance mismatch between the exact fixed point and the
-    state the forward run stopped at. The usable `body_dt` window is column-dependent: for publication-grade magnitudes
-    loop over `BODY_MAP_DT_CANDIDATES` and inspect `info["resid_median"]` / `info["ensemble_spread"]` per candidate. For
-    `dL/dT`, `dL/dKzz`, ... use `steady_state_input_sensitivity`; forward-mode `jvp` is exact for a handful of
-    directions.
+    state the forward run stopped at. The steady state depends on the step, so probe it at the run's own: `body_dt` has
+    no default (docs/method.md). For `dL/dT`, `dL/dKzz`, ... use `steady_state_input_sensitivity`; forward-mode `jvp` is
+    exact for a handful of directions.
 
     Parameters
     ----------
@@ -133,7 +126,7 @@ def steady_state_reaction_sensitivity(
         Layer thickness (cm). Required: `AtmStatic` carries only the interface
         average `dzi`, which is not invertible to `dz`. Use `AtmInputs.dz`.
     body_dt : float
-        Adjoint-only probe step in s (see `BODY_MAP_DT`); scan on a new column.
+        Step of the body map, s: the run's final time step, `float(final.dt)`. Required.
     photo_recompute_k : Callable or None
         On photo-on columns pass `make_photo_recompute_k(integ.photo_static,
         final_state)`, a `k(y) -> k_arr` recompute so the state operator
@@ -169,10 +162,10 @@ def steady_state_reaction_sensitivity(
     Raises
     ------
     ValueError
-        On a `body_dt` outside (0, `_BODY_MAP_DT_MAX`], an `n_solves` that is not an integer >= 1, or a non-finite
-        result.
+        On a missing `body_dt` or one outside (0, `_BODY_MAP_DT_MAX`], an `n_solves` that is not an integer >= 1, or a
+        non-finite result.
     """
-    _check_body_dt(body_dt)
+    body_dt = _check_body_dt(body_dt)
     _check_n_solves(n_solves)
 
     # The body map holds the condensate reservoir and saturation tables
@@ -276,7 +269,7 @@ def steady_state_input_sensitivity(
     *,
     compo_array: jnp.ndarray,
     dz: jnp.ndarray,
-    body_dt: float = BODY_MAP_DT,
+    body_dt: float | None = None,
     photo_recompute_k: PhotoRecomputeArg = None,
     body_terms: BodyTerms | None = None,
     n_solves: int = N_SOLVES_DEFAULT,
@@ -331,8 +324,8 @@ def steady_state_input_sensitivity(
         Per-species atom counts.
     dz : jnp.ndarray [nz]
         Layer thickness, cm.
-    body_dt : float, optional
-        Adjoint-only probe step, s.
+    body_dt : float
+        Step of the body map, s: the run's final time step, `float(final.dt)`. Required.
     photo_recompute_k : callable or None, optional
         `make_photo_recompute_k(...)` on a photo-on column; None means no photolysis feedback.
     body_terms : BodyTerms or None, optional
@@ -353,8 +346,8 @@ def steady_state_input_sensitivity(
     Raises
     ------
     ValueError
-        If condensation is active at the state, `rebuild(p0)` does not reproduce the converged inputs, `n_solves` is
-        not an integer >= 1, or the gradient is non-finite.
+        If `body_dt` is missing or out of range, condensation is active at the state, `rebuild(p0)` does not
+        reproduce the converged inputs, `n_solves` is not an integer >= 1, or the gradient is non-finite.
 
     Notes
     -----
@@ -390,7 +383,7 @@ def steady_state_input_sensitivity(
             "Limits). Use forward-mode jvp on a single switch-free direction "
             "and validate it against FD, or disable condensation."
         )
-    _check_body_dt(body_dt)
+    body_dt = _check_body_dt(body_dt)
     _check_n_solves(n_solves)
 
     # rebuild(p0) must reproduce the map the state converged under.

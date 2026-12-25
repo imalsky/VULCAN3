@@ -130,7 +130,9 @@ def test_non_finite_diagnostics_refuse_instead_of_passing():
     y = jnp.ones((3, 2))
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_adjoint_audit, "_make_body_map", nan_probe)
-        report = _adjoint_audit.audit_adjoint_scope(y, None, None, None, cfg=default_config(), print_report=False)
+        report = _adjoint_audit.audit_adjoint_scope(
+            y, None, None, None, cfg=default_config(), body_dt=1e7, print_report=False
+        )
     assert not report["ok"]
     assert "probe_non_finite" in {f["code"] for f in report["findings"]}
 
@@ -152,7 +154,7 @@ def test_audit_scan_reads_the_gas_mixing_ratio():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_adjoint_audit, "_make_body_map", doubled_gas)
         report = _adjoint_audit.audit_adjoint_scope(
-            y, None, None, None, cfg=default_config(), body_terms=terms, print_report=False
+            y, None, None, None, cfg=default_config(), body_terms=terms, body_dt=1e7, print_report=False
         )
     assert report["max_rel_defect"] == pytest.approx(1.0)
 
@@ -188,6 +190,24 @@ def test_body_dt_danger_zone_rejected():
             dz=jnp.ones((2,)),
             body_dt=10 * _BODY_MAP_DT_MAX,
         )
+
+
+def test_missing_body_dt_is_refused_with_the_fix():
+    """Each entry point refuses a call without body_dt and names the run's final time step."""
+    from vulcan3.config import default_config
+    from vulcan3.steady_state_grad import audit_adjoint_scope, steady_state_input_sensitivity
+
+    y, k, compo, dz = jnp.ones((2, 2)), jnp.ones((3, 2)), jnp.ones((2, 1)), jnp.ones((2,))
+
+    def loss(y):
+        return y.sum()
+
+    with pytest.raises(ValueError, match=r"body_dt=float\(final\.dt\)"):
+        steady_state_reaction_sensitivity(loss, y, k, None, None, compo_array=compo, dz=dz)
+    with pytest.raises(ValueError, match=r"body_dt=float\(final\.dt\)"):
+        steady_state_input_sensitivity(loss, y, k, None, None, 0.0, lambda _p: (None, None), compo_array=compo, dz=dz)
+    with pytest.raises(ValueError, match=r"body_dt=float\(final\.dt\)"):
+        audit_adjoint_scope(y, k, None, None, cfg=default_config(), print_report=False)
 
 
 _PHOTO_UNDER_A_CLOUD = r"""
@@ -245,7 +265,7 @@ def test_photo_recompute_is_the_runner_photolysis_under_a_cloud():
 def test_hd189_reaction_sensitivity_regression():
     """Reproduce the HD189 CH4 finite-difference anchors at percent level.
 
-    Full solver-map adjoint (defaults: body_dt=1e7, n_solves=3) on the saved
+    Full solver-map adjoint (body_dt=1e7, n_solves=3) on the saved
     converged photo-off state. Sign and top-6 ranking are the strongest
     assertions.
     """
@@ -284,6 +304,7 @@ def test_hd189_reaction_sensitivity_regression():
             net,
             compo_array=compo,
             dz=dz,
+            body_dt=1e7,
             return_info=True,
         )
     dLdlnk = np.asarray(dLdlnk)

@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from .network import Network
 
 __all__ = [
-    "BODY_MAP_DT",
     "LGMRES_CYCLES",
     "LGMRES_INNER_M",
     "LGMRES_MAXITER",
@@ -35,10 +34,6 @@ __all__ = [
 SOLVER_MAP = "renorm"
 
 PhotoRecomputeArg = Callable[[jnp.ndarray], jnp.ndarray] | None
-
-# Default probe step (s) of the reverse-mode body map, a keyword of steady_state_reaction_sensitivity. The usable
-# window depends on the column and network (steady_state_grad.BODY_MAP_DT_CANDIDATES; notes "Adjoint record").
-BODY_MAP_DT = 1e7
 
 # Hard guard: above this the implicit step goes near-singular; refuse rather than return a silently divergent gradient.
 _BODY_MAP_DT_MAX = 1e10
@@ -111,7 +106,7 @@ def _warn_poor_convergence(resid: float, fp_err: float, spread: float = 0.0, nul
             "steady_state_reaction_sensitivity: y_star is not a tight fixed point "
             f"of the body map (fp_err={fp_err:.2e} > {_FP_ERR_WARN:.0e}); the adjoint "
             "is evaluated off the steady-state manifold and the gradient may be "
-            "unreliable. Converge y_star tighter (or lower body_dt).",
+            "unreliable. Pass the run's final time step as body_dt, or converge y_star tighter.",
             stacklevel=3,
         )
     if resid > _ADJOINT_RESID_WARN:
@@ -122,8 +117,8 @@ def _warn_poor_convergence(resid: float, fp_err: float, spread: float = 0.0, nul
             "bounce ~+/-25% around FD there; sign and ranking remain robust). "
             "Treat magnitudes as "
             "ranking weights only. More cycles do not reliably reduce the "
-            "residual; scan body_dt for a lower-residual regime (see "
-            "BODY_MAP_DT) and check null_quality.",
+            "residual; check that body_dt is the run's final time step, and "
+            "check null_quality.",
             stacklevel=3,
         )
     if spread > _SPREAD_WARN:
@@ -132,25 +127,33 @@ def _warn_poor_convergence(resid: float, fp_err: float, spread: float = 0.0, nul
             f"exceeds {_SPREAD_WARN:.0e}: the perturbation twins disagree on the "
             "dominant-reaction magnitudes, so the solve is trajectory-sensitive "
             "at this body_dt. The MEAN is still the best estimate and the "
-            "ranking is robust; for tighter magnitudes scan body_dt for a "
-            "lower-residual regime.",
+            "ranking is robust; for tighter magnitudes check that body_dt is "
+            "the run's final time step.",
             stacklevel=3,
         )
 
 
-def _check_body_dt(body_dt: float) -> None:
-    """Refuse body_dt outside (0, _BODY_MAP_DT_MAX].
+def _check_body_dt(body_dt: float | None) -> float:
+    """Return body_dt; refuse a missing one, or one outside (0, _BODY_MAP_DT_MAX].
 
+    There is no default: the steady state depends on the step, so it is probed at the run's own (docs/method.md).
     0 makes the implicit step the identity (NaN); < 0 integrates backwards and
     returns a finite but wrong sensitivity; above the max the step goes
     near-singular. NaN and inf fail the range test too.
     """
+    if body_dt is None:
+        raise ValueError(
+            "body_dt is missing: pass the run's final time step, body_dt=float(final.dt), where final is the state the "
+            "runner returned. The steady state depends on the step, so probe it at the run's own."
+        )
     if not 0.0 < body_dt <= _BODY_MAP_DT_MAX:
         raise ValueError(
             f"body_dt={body_dt!r} is outside (0, {_BODY_MAP_DT_MAX:.0e}]: <= 0 or "
             "non-finite has no valid probe step; above the max is the "
-            f"near-singular danger zone. Default {BODY_MAP_DT:.0e}."
+            "near-singular danger zone. A run whose final.dt is above the max has "
+            "no supported step at that value: audit BODY_MAP_DT_CANDIDATES instead."
         )
+    return body_dt
 
 
 def _check_n_solves(n_solves: int) -> None:
